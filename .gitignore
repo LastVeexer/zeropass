@@ -1,0 +1,13 @@
+target/
+node_modules/
+/web/build
+/web/.svelte-kit
+/web/src/lib/crypto/pkg/
+*.db
+*.db-*
+.env
+.env.*
+# Kunci tanda tangan rilis TIDAK PERNAH masuk repo
+*.zpkey
+.zeropass-release/
+*.bundle

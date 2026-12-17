@@ -1,0 +1,25 @@
+[package]
+name = "zp-crypto-wasm"
+description = "WebAssembly bindings for zp-crypto, used by the ZeroPass web UI."
+version.workspace = true
+publish.workspace = true
+edition.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+zp-crypto = { path = "../zp-crypto" }
+wasm-bindgen = "0.2"
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+# Mengaktifkan crypto.getRandomValues di browser.
+getrandom = { version = "0.4", features = ["wasm_js"] }
+
+[dev-dependencies]
+wasm-bindgen-test = "0.3"
+
+[lints]
+workspace = true
