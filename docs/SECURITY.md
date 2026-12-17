@@ -22,7 +22,8 @@ Server (dan siapa pun yang mencuri file database atau Optiplex) **tidak bisa** m
 
 | Penyerang | Bisa melakukan | Hasil yang diharapkan |
 |-----------|----------------|-----------------------|
-| Pencuri file database / backup | Membaca seluruh SQLite | Hanya ciphertext. Harus brute force master password melalui Argon2id (mahal). |
+| Pencuri file database / backup | Membaca seluruh SQLite | Hanya ciphertext. Harus brute force master password melalui Argon2id (mahal). Rahasia 2FA login terenkripsi dengan `server.key` yang terikat DPAPI ke Optiplex. |
+| Program lain / pengguna lain di Optiplex | Membaca folder data | Folder `C:\ProgramData\ZeroPass` hanya bisa dibaca Administrators, SYSTEM, dan akun `zeropass` (tanpa hak admin, tanpa login interaktif). |
 | Orang di jaringan yang sama (Wi-Fi kafe, LAN) | Menyadap lalu lintas | Tidak bisa: server tidak terbuka ke LAN, hanya lewat Tailscale (WireGuard) + HTTPS. |
 | Orang di internet | Memindai port | Tidak ada port terbuka. Server hanya di `127.0.0.1`. |
 | Perangkat lain di tailnet yang disusupi | Mengakses halaman login | Dihadang master password, rate limit, dan TOTP opsional. |

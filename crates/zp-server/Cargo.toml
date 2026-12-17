@@ -12,6 +12,7 @@ axum = "0.8.9"
 base64 = "0.23.1"
 data-encoding = "2.11.1"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
+rust-embed = { version = "8.14.0", features = ["mime-guess"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
@@ -19,13 +20,21 @@ subtle = "2.6.1"
 thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["full"] }
 toml = "1.2.3"
-tower-http = { version = "0.7.1", features = ["fs"] }
 tracing = "0.1.45"
+tracing-appender = "0.2.6"
 tracing-subscriber = "0.3.24"
+zeroize = "1.9.2"
 zp-crypto = { version = "0.1.0", path = "../zp-crypto" }
 
-[lints]
-workspace = true
+# Sama dengan lint workspace, kecuali `unsafe_code` = deny (bukan forbid) supaya
+# satu modul kecil `dpapi.rs` (panggilan Windows DPAPI) bisa diizinkan secara lokal.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
 
 [dev-dependencies]
 base64 = "0.23.1"
@@ -37,3 +46,6 @@ tower = { version = "0.5.3", features = ["util"] }
 [[bin]]
 name = "zeropass"
 path = "src/main.rs"
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.101.0", features = ["Win32_Security_Cryptography", "Win32_Foundation"] }

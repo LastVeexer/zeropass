@@ -119,3 +119,16 @@ export interface AuditEntry {
 	event: string;
 	detail: string;
 }
+
+export interface BackupInfo {
+	name: string;
+	kind: string;
+	size: number;
+	created_at: number;
+}
+
+export interface BackupList {
+	dir: string;
+	retention_days: number;
+	items: BackupInfo[];
+}

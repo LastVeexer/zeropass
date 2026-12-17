@@ -36,6 +36,7 @@ test('alur utama ZeroPass', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
 	page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+	page.on('response', (r) => r.status() === 404 && errors.push(`404 ${r.url()}`));
 
 	// ---- setup ----
 	await page.goto('/');
@@ -117,6 +118,9 @@ test('alur utama ZeroPass', async ({ page }) => {
 
 	// ---- ekspor .zpx lalu impor (semua duplikat dilewati) ----
 	await page.locator('.sidebar').getByRole('link', { name: 'Backup & ekspor' }).click();
+	await page.getByRole('button', { name: 'Backup sekarang' }).click();
+	await expect(page.getByText('Manual', { exact: true })).toBeVisible();
+	await expect(page.getByText('Terverifikasi').first()).toBeVisible();
 	await page.getByRole('button', { name: 'Ekspor .zpx' }).click();
 	await page.getByLabel('Password ekspor', { exact: true }).fill('Ekspor-Aman-Sekali-2026');
 	await page.getByLabel('Ulangi password ekspor').fill('Ekspor-Aman-Sekali-2026');

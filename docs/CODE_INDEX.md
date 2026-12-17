@@ -55,7 +55,11 @@ Baca dengan urutan: `config` → `db` → `state` → `error` → `security` →
 |------|--------|
 | `migrations/0001_init.sql` | Skema database (akun tunggal, items, sesi, percobaan login, audit) |
 | `migrations/0002_hint.sql` | Kolom `hint` (petunjuk master password) |
-| `src/main.rs` | Start: baca argumen/config, buka DB + migrasi, `server.key`, token setup, bersih-bersih tempat sampah tiap jam |
+| `src/ui.rs` | UI tertanam (`rust-embed`): file statis, fallback SPA ke `index.html`, ETag + cache |
+| `src/backup.rs` | Backup terverifikasi (`VACUUM INTO` + `quick_check`), daftar, pembersihan, `restore()` |
+| `src/dpapi.rs` | Simpan rahasia lokal dengan Windows DPAPI (satu-satunya `unsafe`); polos + 0600 di Linux |
+| `src/routes/backups.rs` | `GET/POST /api/backups` (tanpa restore) |
+| `src/main.rs` | Start: argumen/config, log ke file, DB + migrasi, `server.key`, token setup, tugas per jam (tempat sampah + backup otomatis); subperintah `backup`, `backups`, `restore` |
 | `src/lib.rs` | Daftar modul (dipakai juga oleh test) |
 | `src/config.rs` | Struktur `config.toml` + aturan (wajib loopback, batas sesi) |
 | `src/db.rs` | Buka SQLite (WAL, `secure_delete`), migrasi bertransaksi, backup `VACUUM INTO`, log audit |
@@ -117,10 +121,18 @@ Import internal memakai alias `#lib/...` (SvelteKit 3 menghapus `$lib`).
 | `routes/(app)/settings/+page.svelte` | Keamanan (password, 2FA, Recovery Key, sesi), auto-lock, tema, log |
 | `routes/(app)/backup/+page.svelte` | Ekspor .zpx/CSV, impor CSV/.zpx |
 
+### `scripts/` (M4) → PowerShell 5.1, dijalankan di Windows
+
+| File | Fungsi |
+|------|--------|
+| `build.ps1` | (Laptop) build UI + `zeropass.exe` release, paket `dist\ZeroPass-<versi>\` + SHA256SUMS |
+| `install.ps1` | (Optiplex, Admin) akun `zeropass`, folder + ACL, config, Task Scheduler, `tailscale serve`, pemeriksaan |
+| `restore.ps1` | (Optiplex, Admin) pilih backup → hentikan task → `zeropass.exe restore` → nyalakan |
+| `uninstall.ps1` | (Optiplex, Admin) hapus task, serve, program, akun; data hanya dengan `-RemoveData` |
+
 ## Direncanakan
 
 | Path | Milestone |
 |------|-----------|
-| `web/src/routes/(app)/backup` daftar backup server | M4 |
-| `scripts/*.ps1` | M4–M5 |
+| `scripts/release.ps1`, `scripts/update.ps1` | M5 |
 | `crates/zp-updater/`, `crates/zp-release/`, `zp-crypto/src/signing.rs` | M5 |

@@ -13,3 +13,4 @@ node_modules/
 *.bundle
 /zeropass-dev-data
 /config-dev.toml
+/dist

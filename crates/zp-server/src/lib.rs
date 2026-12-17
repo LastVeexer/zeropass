@@ -8,12 +8,15 @@
 //! [`security`] → [`auth`] → [`routes`].
 
 pub mod auth;
+pub mod backup;
 pub mod config;
 pub mod db;
+pub mod dpapi;
 pub mod error;
 pub mod routes;
 pub mod security;
 pub mod state;
+pub mod ui;
 
 pub mod util;
 

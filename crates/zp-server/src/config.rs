@@ -22,8 +22,10 @@ pub struct Config {
     pub require_setup_token: bool,
     /// Entri di tempat sampah dihapus permanen setelah sekian hari.
     pub trash_retention_days: i64,
-    /// (Development) folder UI hasil `npm run build`. Di rilis, UI tertanam di exe.
-    pub web_dir: Option<PathBuf>,
+    /// Folder backup. Default `<data_dir>\\backups`. Boleh di disk lain.
+    pub backup_dir: Option<PathBuf>,
+    /// Backup lebih tua dari sekian hari dihapus (7 terbaru selalu disimpan).
+    pub backup_retention_days: i64,
 }
 
 impl Default for Config {
@@ -36,7 +38,8 @@ impl Default for Config {
             session_absolute_hours: 12,
             require_setup_token: true,
             trash_retention_days: 30,
-            web_dir: None,
+            backup_dir: None,
+            backup_retention_days: 30,
         }
     }
 }
@@ -85,7 +88,20 @@ impl Config {
         if !(1..=365).contains(&self.trash_retention_days) {
             return Err(ConfigError::Invalid("trash_retention_days harus 1..365"));
         }
+        if !(7..=3650).contains(&self.backup_retention_days) {
+            return Err(ConfigError::Invalid("backup_retention_days harus 7..3650"));
+        }
         Ok(())
+    }
+
+    /// Folder backup yang dipakai.
+    pub fn backup_dir(&self) -> PathBuf {
+        self.backup_dir.clone().unwrap_or_else(|| crate::backup::default_dir(&self.data_dir))
+    }
+
+    /// Folder log.
+    pub fn log_dir(&self) -> PathBuf {
+        self.data_dir.join("logs")
     }
 
     /// Path file database.

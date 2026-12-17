@@ -29,7 +29,7 @@ zeropass/
 │  └─ zp-release/          # alat CLI di laptop: keygen, sign, verify
 ├─ web/                    # SvelteKit (adapter-static), TypeScript
 │  └─ src/lib/crypto/      # pembungkus tipis untuk modul WASM
-├─ scripts/                # install.ps1, update.ps1, release.ps1, backup.ps1, restore.ps1, uninstall.ps1
+├─ scripts/                # build.ps1, install.ps1, restore.ps1, uninstall.ps1 (M4); release.ps1, update.ps1 (M5)
 ├─ docs/                   # dokumentasi ini
 └─ .github/workflows/      # CI (test saja, tidak membuat rilis)
 ```
@@ -68,6 +68,7 @@ Semua endpoint di bawah `/api`, JSON, wajib cookie sesi kecuali yang ditandai *p
 | POST | `/api/account/totp/setup` · `/enable` · `/disable` | kelola 2FA TOTP |
 | GET | `/api/sessions` / DELETE `/api/sessions/{id}` | kelola sesi aktif |
 | GET | `/api/audit?limit=` | log audit |
+| GET / POST | `/api/backups` | daftar backup / buat backup manual (maks 1 per menit). **Tidak ada** restore lewat API |
 
 Semua data biner (salt, kunci, blob) dikirim sebagai Base64 di JSON. Error selalu berbentuk `{ "error": "<kode>", "message": "..." }` dengan kode: `bad_request`, `unauthorized`, `login_failed`, `totp_required`, `forbidden`, `not_found`, `conflict`, `too_many_attempts` (+ `retry_after` detik); `login_failed` menyertakan `remaining_attempts` (sisa percobaan sebelum jeda), `too_large`, `internal`.
 | GET | `/api/update/check` | cek rilis baru di GitHub |
@@ -102,7 +103,7 @@ settings(key TEXT PRIMARY KEY, value TEXT)
 _migrations(version INTEGER PRIMARY KEY, applied_at)
 ```
 
-Skema lengkap: `crates/zp-server/migrations/` (`0001_init.sql`, lalu `0002_hint.sql`, dst.). `totp_secret_enc` dienkripsi dengan kunci server acak di `C:\ProgramData\ZeroPass\server.key` (dilindungi ACL Windows; perlindungan DPAPI ditambahkan di M4). Ini bukan rahasia vault; fungsinya hanya mencegah TOTP terbaca dari salinan database saja.
+Skema lengkap: `crates/zp-server/migrations/` (`0001_init.sql`, lalu `0002_hint.sql`, dst.). `totp_secret_enc` dienkripsi dengan kunci server acak di `C:\ProgramData\ZeroPass\server.key` (dilindungi ACL folder dan DPAPI cakupan mesin, lihat `zp-server/src/dpapi.rs`). Ini bukan rahasia vault; fungsinya hanya mencegah TOTP terbaca dari salinan database saja.
 
 ## Konfigurasi
 
@@ -116,13 +117,17 @@ session_idle_minutes = 30
 session_absolute_hours = 12
 require_setup_token = true
 trash_retention_days = 30
-# web_dir = "C:\\path\\ke\\web\\build"   # hanya untuk development; di M4 UI di-embed ke exe
+backup_retention_days = 30
+# backup_dir = 'D:\ZeroPass-Backup'   # opsional, default <data_dir>\backups
 
-[update]
-repo = "pemilik/zeropass"
-token_file = "C:\\ProgramData\\ZeroPass\\github-token.dpapi"   # token read-only, terenkripsi DPAPI
-channel = "stable"
+# Rencana M5 (belum didukung; kunci yang tidak dikenal ditolak server):
+# [update]
+# repo = "pemilik/zeropass"
+# token_file = "C:\\ProgramData\\ZeroPass\\github-token.dpapi"   # token read-only, terenkripsi DPAPI
+# channel = "stable"
 ```
+
+**UI tertanam:** file `web/build` ditanam ke exe dengan `rust-embed` (build release); build debug membacanya dari disk. Rute tanpa ekstensi (`/vault`, `/settings`) dilayani `index.html`; file di `/_app/immutable/` di-cache permanen, sisanya `no-cache` + ETag.
 
 **CSP dan skrip inline:** SvelteKit menaruh skrip pemuat kecil di `index.html`. Saat start, server menghitung SHA-256 tiap `<script>` inline di `index.html` dan menambahkannya ke `script-src`, jadi CSP tetap tanpa `'unsafe-inline'`. Vite diatur `assetsInlineLimit: 0` supaya font tidak di-inline sebagai `data:` (CSP hanya mengizinkan `font-src 'self'`).
 

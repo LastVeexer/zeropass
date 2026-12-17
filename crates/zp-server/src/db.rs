@@ -34,10 +34,8 @@ pub fn open(path: &Path, backup_dir: &Path) -> rusqlite::Result<Connection> {
     configure(&conn)?;
     let current = current_version(&conn)?;
     if current > 0 && current < latest_version() {
-        std::fs::create_dir_all(backup_dir)
-            .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
-        let target = backup_dir.join(format!("pre-migrate-v{current}-{}.db", crate::util::now_ms()));
-        backup_to(&conn, &target)?;
+        let kind = format!("pre-migrate-v{current}");
+        crate::backup::create(&conn, backup_dir, &kind, crate::util::now_ms())?;
     }
     migrate(&conn)?;
     Ok(conn)

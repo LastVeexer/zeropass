@@ -22,6 +22,7 @@ use zp_server::{AppState, db, routes};
 const HOST: &str = "vault.example.ts.net";
 const ID: &str = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const T0: i64 = 1_800_000_000_000;
+static NEXT_APP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 fn b64(b: &[u8]) -> String {
     STANDARD.encode(b)
@@ -50,7 +51,11 @@ impl App {
     fn new() -> Self {
         let cfg = Config {
             allowed_hosts: vec![HOST.into()],
-            data_dir: std::env::temp_dir().join(format!("zp-api-test-{}", std::process::id())),
+            data_dir: std::env::temp_dir().join(format!(
+                "zp-api-test-{}-{}",
+                std::process::id(),
+                NEXT_APP.fetch_add(1, Ordering::SeqCst)
+            )),
             ..Config::default()
         };
         std::fs::create_dir_all(&cfg.data_dir).unwrap();
@@ -451,4 +456,44 @@ async fn trash_purge() {
     .unwrap();
     assert_eq!(routes::vault::purge_trash(&conn, 31 * 86_400_000, 30).unwrap(), 1);
     drop(app);
+}
+
+#[tokio::test]
+async fn backups_list_and_manual_cooldown() {
+    let app = App::new();
+    assert_eq!(app.call("GET", "/api/backups", None, None).await.status, StatusCode::UNAUTHORIZED);
+    let (_, _, cookie) = setup_account(&app).await;
+    let r = app.call("GET", "/api/backups", Some(&cookie), None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json["items"].as_array().unwrap().len(), 0);
+    assert_eq!(r.json["retention_days"], 30);
+
+    let r = app.call("POST", "/api/backups", Some(&cookie), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json);
+    assert_eq!(r.json["kind"], "manual");
+    assert!(r.json["name"].as_str().unwrap().starts_with("zeropass-20270115-"));
+    // Backup kedua dalam 1 menit ditolak.
+    let r = app.call("POST", "/api/backups", Some(&cookie), None).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    assert!(r.json["retry_after"].as_i64().unwrap() > 0);
+
+    let r = app.call("GET", "/api/backups", Some(&cookie), None).await;
+    assert_eq!(r.json["items"].as_array().unwrap().len(), 1);
+    // Tidak ada endpoint restore dari browser.
+    let r = app.call("POST", "/api/backups/restore", Some(&cookie), Some(json!({}))).await;
+    assert!(r.status == StatusCode::NOT_FOUND || r.status == StatusCode::METHOD_NOT_ALLOWED);
+}
+
+#[tokio::test]
+async fn spa_routes_and_api_404() {
+    let app = App::new();
+    // Rute SPA dilayani index.html (atau 503 jika build tanpa UI), bukan 404.
+    let r = app.call("GET", "/vault", None, None).await;
+    assert!(r.status == StatusCode::OK || r.status == StatusCode::SERVICE_UNAVAILABLE, "{}", r.status);
+    // File yang tidak ada → 404; API yang tidak ada → 404 JSON.
+    assert_eq!(app.call("GET", "/tidak-ada.js", None, None).await.status, StatusCode::NOT_FOUND);
+    let r = app.call("GET", "/api/tidak-ada", None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    assert_eq!(r.json["error"], "not_found");
+    assert_ne!(app.call("GET", "/../etc/passwd", None, None).await.status, StatusCode::OK);
 }

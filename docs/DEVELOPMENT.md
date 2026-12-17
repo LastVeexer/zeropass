@@ -45,18 +45,25 @@ Catatan: reload halaman = vault terkunci (kunci hanya ada di memori). Itu diseng
 
 ### Mencoba UI hasil build lewat server
 
-Tambahkan ke `config-dev.toml`:
+Build **debug** `zeropass.exe` membaca UI langsung dari `web/build`. Tambahkan ke `config-dev.toml`:
 
 ```toml
 allowed_hosts = ["localhost:8743", "127.0.0.1:8743"]
-web_dir = "web/build"
 ```
 
-lalu `npm run build` dan buka http://localhost:8743. Ini paling mirip kondisi produksi (CSP aktif).
+lalu `npm run build`, jalankan server, dan buka http://localhost:8743. Ini paling mirip kondisi produksi (CSP aktif). Hash CSP dihitung saat server start, jadi restart server setelah `npm run build`. Build **release** menanam UI ke dalam exe (lihat `scripts/build.ps1`).
+
+### Backup & restore lokal
+
+```powershell
+cargo run -p zp-server --bin zeropass -- --config config-dev.toml backups
+cargo run -p zp-server --bin zeropass -- --config config-dev.toml backup
+cargo run -p zp-server --bin zeropass -- --config config-dev.toml restore <nama-file>   # server harus berhenti
+```
 
 ### Tes end-to-end (Playwright)
 
-Butuh server **dengan database kosong** (hapus `zeropass-dev-data`) dan `web_dir` seperti di atas.
+Butuh server **dengan database kosong** (hapus `zeropass-dev-data`) dan `web/build` terbaru seperti di atas.
 
 ```powershell
 cd web

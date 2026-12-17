@@ -1,6 +1,5 @@
 <script lang="ts">
 	// Backup & ekspor (DESIGN.md layar 09). Semua berkas dibaca/dibuat di browser.
-	// Daftar backup otomatis di Optiplex hadir di M4.
 	import Upload from '@lucide/svelte/icons/upload';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
@@ -12,6 +11,38 @@
 	import { exportCsv, importCsv } from '#lib/csv.js';
 	import { normalizeItem, type VaultItem } from '#lib/vault/types.js';
 	import { showToast } from '#lib/clipboard.svelte.js';
+	import { api, ApiError, type BackupList } from '#lib/api.js';
+	import { fmtDateTime, fmtRelative } from '#lib/format.js';
+	import { onMount } from 'svelte';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+
+	// ---------- backup server ----------
+	let backups = $state<BackupList | null>(null);
+	let backupBusy = $state(false);
+	let showAll = $state(false);
+	const KIND: Record<string, string> = { auto: 'Otomatis', manual: 'Manual', 'pre-restore': 'Sebelum restore', 'pre-update': 'Sebelum update' };
+	const kindLabel = (k: string) => KIND[k] ?? (k.startsWith('pre-migrate') ? 'Sebelum migrasi' : k);
+	const fmtSize = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1).replace('.', ',')} MB`);
+	const lastAuto = $derived(backups?.items.find((b) => b.kind === 'auto'));
+	const shown = $derived(backups ? (showAll ? backups.items : backups.items.slice(0, 5)) : []);
+
+	async function loadBackups() {
+		backups = await api<BackupList>('GET', '/backups').catch(() => null);
+	}
+	onMount(loadBackups);
+
+	async function backupNow() {
+		backupBusy = true;
+		try {
+			await api('POST', '/backups');
+			showToast('Backup dibuat dan diverifikasi.');
+			await loadBackups();
+		} catch (e) {
+			showToast(e instanceof ApiError && e.code === 'too_many_attempts' ? `Tunggu ${e.retryAfter ?? 60} detik sebelum backup lagi.` : e instanceof Error ? e.message : String(e));
+		} finally {
+			backupBusy = false;
+		}
+	}
 
 	const active = $derived(session.entries.filter((e) => e.deletedAt === null));
 	const stamp = () => new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -193,7 +224,39 @@
 			<h4>Backup otomatis di Optiplex</h4>
 			<div class="card">
 				<div class="srow">
-					<div class="grow d" style="margin: 0">Backup terjadwal (berisi data terenkripsi saja) dan daftarnya akan tampil di sini setelah installer Windows selesai (milestone M4). Pemulihan dilakukan di Optiplex dengan <span class="mono">restore.ps1</span>.</div>
+					<div class="grow">
+						<div class="t">Backup harian</div>
+						<div class="d">
+							{#if lastAuto}Terakhir {fmtRelative(lastAuto.created_at)} · {/if}disimpan {backups?.retention_days ?? 30} hari (7 terbaru selalu disimpan). Isinya terenkripsi.
+						</div>
+					</div>
+					<button class="btn btn-ghost sm" aria-label="Muat ulang daftar" title="Muat ulang" onclick={loadBackups}><RefreshCw size={16} /></button>
+					<button class="btn btn-secondary sm" disabled={backupBusy} onclick={backupNow}>{#if backupBusy}<LoaderCircle class="spin" size={16} />{/if} Backup sekarang</button>
+				</div>
+				{#if backups && backups.items.length}
+					<div class="table-wrap">
+						<table class="table">
+							<thead><tr><th>Waktu</th><th>Jenis</th><th>Ukuran</th><th>Status</th></tr></thead>
+							<tbody>
+								{#each shown as b (b.name)}
+									<tr title={b.name}>
+										<td class="nowrap">{fmtDateTime(b.created_at)}</td>
+										<td class="muted">{kindLabel(b.kind)}</td>
+										<td class="mono muted">{fmtSize(b.size)}</td>
+										<td><span class="badge accent">Terverifikasi</span></td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+					{#if backups.items.length > 5}
+						<button class="link-row" onclick={() => (showAll = !showAll)}>{showAll ? 'Tampilkan lebih sedikit' : `Tampilkan semua (${backups.items.length})`}</button>
+					{/if}
+				{:else if backups}
+					<div class="srow"><div class="grow d" style="margin: 0">Belum ada backup. Backup otomatis pertama dibuat dalam satu jam setelah server berjalan.</div></div>
+				{/if}
+				<div class="srow" style="border-top: 1px solid var(--zp-border)">
+					<div class="grow d" style="margin: 0">Folder: <span class="mono">{backups?.dir ?? '…'}</span>. Pemulihan dilakukan di Optiplex dengan <span class="mono">restore.ps1</span>, supaya tidak bisa dipicu dari browser. Salin folder ini berkala ke flashdisk atau cloud.</div>
 				</div>
 			</div>
 		</div>
@@ -305,6 +368,24 @@
 </Dialog>
 
 <style>
+	.table-wrap {
+		overflow-x: auto;
+		border-top: 1px solid var(--zp-border);
+	}
+	.nowrap {
+		white-space: nowrap;
+	}
+	.link-row {
+		width: 100%;
+		padding: 10px;
+		border: 0;
+		border-top: 1px solid var(--zp-border);
+		background: transparent;
+		color: var(--zp-accent);
+		font: inherit;
+		font-size: var(--zp-text-sm);
+		cursor: pointer;
+	}
 	.dropzone.drag {
 		border-color: var(--zp-accent);
 		background: var(--zp-accent-soft);

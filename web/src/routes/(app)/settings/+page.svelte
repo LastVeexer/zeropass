@@ -198,7 +198,8 @@
 		recovery_key_rotated: 'Recovery Key baru dibuat',
 		session_revoked: 'Sesi dikeluarkan',
 		totp_enabled: '2FA diaktifkan',
-		totp_disabled: '2FA dimatikan'
+		totp_disabled: '2FA dimatikan',
+		backup_manual: 'Backup manual dibuat'
 	};
 	const BAD = new Set(['login_failed', 'login_failed_totp', 'reauth_failed', 'recovery_failed', 'setup_rejected']);
 

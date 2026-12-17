@@ -2,6 +2,7 @@
 
 pub mod account;
 pub mod auth;
+pub mod backups;
 pub mod vault;
 
 use axum::extract::DefaultBodyLimit;
@@ -82,17 +83,13 @@ pub fn router(state: AppState) -> Router {
         .route("/sessions", get(account::list_sessions))
         .route("/sessions/{id}", delete(account::revoke_session))
         .route("/audit", get(account::audit_log))
+        .route("/backups", get(backups::list).post(backups::create))
         .fallback(api_not_found);
 
-    let mut app = Router::new().nest("/api", api);
-    if let Some(dir) = state.config.web_dir.clone() {
-        // SPA: path yang bukan file dilayani index.html (routing di browser).
-        let index = dir.join("index.html");
-        let serve =
-            tower_http::services::ServeDir::new(dir).fallback(tower_http::services::ServeFile::new(index));
-        app = app.fallback_service(serve);
-    }
-    app.layer(DefaultBodyLimit::max(BODY_LIMIT))
+    Router::new()
+        .nest("/api", api)
+        .fallback(crate::ui::serve)
+        .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .layer(middleware::from_fn_with_state(state.clone(), security::guard))
         .layer(middleware::from_fn_with_state(state.clone(), security::headers))
         .with_state(state)

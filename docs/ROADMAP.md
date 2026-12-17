@@ -53,7 +53,7 @@ Target: **v1.0.0 siap pakai sehari-hari**, langsung tanpa tahap beta publik. Kar
 - [x] Header keamanan (CSP ketat, HSTS, `frame-ancestors 'none'`), validasi `Host`/`X-Forwarded-Host`, cek `Origin`
 - [x] Log audit (login, gagal login, perubahan akun) tanpa data rahasia
 - [x] Test integrasi untuk setiap endpoint (13 skenario)
-- [ ] Verifikasi perilaku header `Host` dari `tailscale serve` di Optiplex (M4)
+- [ ] Verifikasi perilaku header `Host` dari `tailscale serve` di Optiplex (dicek otomatis oleh `install.ps1`)
 
 **Selesai jika:** test integrasi lulus, server hanya mendengarkan di `127.0.0.1`.
 
@@ -77,11 +77,14 @@ Mengikuti [design/DESIGN.md](design/DESIGN.md). Keputusan dari desain: master pa
 **Selesai jika:** semua alur di atas lulus test end-to-end di Chromium (lulus 17 Des 2026); WebKit diuji ulang di M4/M6.
 
 ### M4 · Operasional Windows
-- [ ] UI di-embed ke dalam `zeropass.exe` (satu file)
-- [ ] `install.ps1`: membuat folder, akun lokal khusus, Task Scheduler, `tailscale serve`
-- [ ] Backup harian otomatis (simpan 30 hari) dan `restore.ps1`
-- [ ] `uninstall.ps1`
-- [ ] Uji instalasi bersih di Optiplex
+- [x] UI di-embed ke dalam `zeropass.exe` (satu file, `rust-embed`)
+- [x] `build.ps1` (laptop): build UI + exe release, paket `dist\ZeroPass-<versi>\` dengan SHA-256
+- [x] `install.ps1`: folder + izin, akun lokal khusus (S4U, tanpa login interaktif), Task Scheduler, `tailscale serve`, cek Host/Origin
+- [x] Backup otomatis harian di dalam exe (terverifikasi, simpan 30 hari, 7 terbaru selalu ada), tombol "Backup sekarang" + daftar di UI
+- [x] `restore.ps1` + `zeropass.exe restore` (backup pre-restore otomatis, tolak jika server jalan)
+- [x] `uninstall.ps1` (data tetap disimpan kecuali `-RemoveData`)
+- [x] `server.key` dilindungi DPAPI; log harian ke file (14 hari)
+- [ ] Uji instalasi bersih di Optiplex (oleh pemilik), termasuk perilaku header `Host` dari `tailscale serve`, Safari/iPhone, dan waktu Argon2id di ponsel
 
 **Selesai jika:** setelah restart Optiplex, ZeroPass hidup sendiri dan bisa dibuka dari ponsel via Tailscale.
 
