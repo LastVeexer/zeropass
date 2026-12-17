@@ -46,34 +46,18 @@ pub struct KdfParams {
 
 impl KdfParams {
     /// Parameter default ZP1: 128 MiB, 3 iterasi, 1 lane.
-    pub const DEFAULT: Self = Self {
-        m_kib: 128 * 1024,
-        t: 3,
-        p: 1,
-    };
+    pub const DEFAULT: Self = Self { m_kib: 128 * 1024, t: 3, p: 1 };
     /// Batas minimum yang diterima: 64 MiB, 2 iterasi.
-    pub const MIN: Self = Self {
-        m_kib: 64 * 1024,
-        t: 2,
-        p: 1,
-    };
+    pub const MIN: Self = Self { m_kib: 64 * 1024, t: 2, p: 1 };
     /// Batas maksimum (mencegah server membuat browser kehabisan memori).
-    pub const MAX: Self = Self {
-        m_kib: 1024 * 1024,
-        t: 20,
-        p: 8,
-    };
+    pub const MAX: Self = Self { m_kib: 1024 * 1024, t: 20, p: 8 };
 
     /// Memastikan parameter ada di antara [`Self::MIN`] dan [`Self::MAX`].
     pub fn validate(&self) -> Result<()> {
         let ok = (Self::MIN.m_kib..=Self::MAX.m_kib).contains(&self.m_kib)
             && (Self::MIN.t..=Self::MAX.t).contains(&self.t)
             && (Self::MIN.p..=Self::MAX.p).contains(&self.p);
-        if ok {
-            Ok(())
-        } else {
-            Err(Error::WeakKdfParams)
-        }
+        if ok { Ok(()) } else { Err(Error::WeakKdfParams) }
     }
 }
 
@@ -103,22 +87,16 @@ pub fn derive_master_key(password: &str, salt: &[u8], params: &KdfParams) -> Res
 /// Seperti [`derive_master_key`] tapi tanpa validasi batas minimum.
 /// Hanya untuk test (parameter kecil agar cepat).
 #[doc(hidden)]
-pub fn derive_master_key_unchecked(
-    password: &str,
-    salt: &[u8],
-    params: &KdfParams,
-) -> Result<Key32> {
+pub fn derive_master_key_unchecked(password: &str, salt: &[u8], params: &KdfParams) -> Result<Key32> {
     if salt.len() != SALT_LEN {
         return Err(Error::InvalidLength);
     }
-    let argon_params = Params::new(params.m_kib, params.t, params.p, Some(KEY_LEN))
-        .map_err(|_| Error::WeakKdfParams)?;
+    let argon_params =
+        Params::new(params.m_kib, params.t, params.p, Some(KEY_LEN)).map_err(|_| Error::WeakKdfParams)?;
     let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, argon_params);
     let pwd = normalize(password);
     let mut out = Zeroizing::new([0u8; KEY_LEN]);
-    argon
-        .hash_password_into(pwd.as_bytes(), salt, out.as_mut())
-        .map_err(|_| Error::Kdf)?;
+    argon.hash_password_into(pwd.as_bytes(), salt, out.as_mut()).map_err(|_| Error::Kdf)?;
     Ok(Key32::from_bytes(*out))
 }
 
@@ -142,10 +120,7 @@ pub struct LoginKeys {
 impl LoginKeys {
     /// Menurunkan kedua kunci dari Master Key.
     pub fn from_master(master: &Key32) -> Result<Self> {
-        Ok(Self {
-            wrap_key: hkdf_expand(master, INFO_WRAP)?,
-            auth_key: hkdf_expand(master, INFO_AUTH)?,
-        })
+        Ok(Self { wrap_key: hkdf_expand(master, INFO_WRAP)?, auth_key: hkdf_expand(master, INFO_AUTH)? })
     }
 
     /// Jalan pintas: master password → Argon2id → HKDF.
@@ -159,30 +134,20 @@ pub(crate) mod tests {
     use super::*;
 
     /// Parameter sangat kecil khusus test supaya cepat.
-    pub(crate) const FAST: KdfParams = KdfParams {
-        m_kib: 64,
-        t: 1,
-        p: 1,
-    };
+    pub(crate) const FAST: KdfParams = KdfParams { m_kib: 64, t: 1, p: 1 };
 
     #[test]
     fn validate_bounds() {
         assert!(KdfParams::DEFAULT.validate().is_ok());
         assert!(KdfParams::MIN.validate().is_ok());
         assert_eq!(FAST.validate(), Err(Error::WeakKdfParams));
-        let too_big = KdfParams {
-            m_kib: KdfParams::MAX.m_kib + 1,
-            ..KdfParams::DEFAULT
-        };
+        let too_big = KdfParams { m_kib: KdfParams::MAX.m_kib + 1, ..KdfParams::DEFAULT };
         assert_eq!(too_big.validate(), Err(Error::WeakKdfParams));
     }
 
     #[test]
     fn derive_rejects_weak_params() {
-        assert_eq!(
-            derive_master_key("pw", &[0u8; SALT_LEN], &FAST).map(|_| ()),
-            Err(Error::WeakKdfParams)
-        );
+        assert_eq!(derive_master_key("pw", &[0u8; SALT_LEN], &FAST).map(|_| ()), Err(Error::WeakKdfParams));
     }
 
     #[test]

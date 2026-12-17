@@ -16,33 +16,28 @@ use crate::auth::{self, Session};
 use crate::db;
 use crate::error::{ApiError, ApiResult};
 use crate::state::AppState;
-use crate::totp;
 use crate::util::b64_bytes;
+use zp_crypto::totp;
 
 const AAD_TOTP: &[u8] = b"zp1/server/totp";
 const AAD_TOTP_PENDING: &[u8] = b"zp1/server/totp-pending";
 
 fn seal_totp(state: &AppState, secret: &[u8], aad: &[u8]) -> ApiResult<Vec<u8>> {
-    zp_crypto::aead::seal(&state.server_key, secret, aad)
-        .map_err(|e| ApiError::Internal(e.to_string()))
+    zp_crypto::aead::seal(&state.server_key, secret, aad).map_err(|e| ApiError::Internal(e.to_string()))
 }
 
 /// Membuka rahasia TOTP aktif.
 pub fn open_totp_secret(state: &AppState, enc: &[u8]) -> ApiResult<Vec<u8>> {
     zp_crypto::aead::open(&state.server_key, enc, AAD_TOTP)
         .map(|z| z.to_vec())
-        .map_err(|_| {
-            ApiError::Internal("rahasia TOTP tidak bisa dibuka (server.key berubah?)".into())
-        })
+        .map_err(|_| ApiError::Internal("rahasia TOTP tidak bisa dibuka (server.key berubah?)".into()))
 }
 
 /// Re-autentikasi dengan Auth Key saat ini (ikut dibatasi penguncian).
 fn reauth(conn: &Connection, now: i64, key: &[u8], info: &str) -> ApiResult<()> {
     auth::require_key_len(key)?;
     auth::check_lockout(conn, now)?;
-    let hash: String = conn.query_row("SELECT auth_hash FROM account WHERE id = 1", [], |r| {
-        r.get(0)
-    })?;
+    let hash: String = conn.query_row("SELECT auth_hash FROM account WHERE id = 1", [], |r| r.get(0))?;
     if auth::verify_secret(key, &hash) {
         Ok(())
     } else {
@@ -53,10 +48,7 @@ fn reauth(conn: &Connection, now: i64, key: &[u8], info: &str) -> ApiResult<()> 
 }
 
 /// `GET /api/account`
-pub async fn get_account(
-    State(state): State<AppState>,
-    _s: Session,
-) -> ApiResult<Json<serde_json::Value>> {
+pub async fn get_account(State(state): State<AppState>, _s: Session) -> ApiResult<Json<serde_json::Value>> {
     state
         .with_db(|c| {
             c.query_row(
@@ -183,16 +175,12 @@ pub async fn totp_setup(
 ) -> ApiResult<Json<serde_json::Value>> {
     let now = state.now();
     let info = auth::client_info(&headers);
-    let secret: [u8; totp::SECRET_LEN] =
-        zp_crypto::random::array().map_err(|e| ApiError::Internal(e.to_string()))?;
+    let secret: [u8; 20] = zp_crypto::random::array().map_err(|e| ApiError::Internal(e.to_string()))?;
     let enc = seal_totp(&state, &secret, AAD_TOTP_PENDING)?;
     state
         .with_db(move |c| {
             reauth(c, now, &req.current_auth_key, &info)?;
-            c.execute(
-                "UPDATE account SET totp_pending_enc = ?1 WHERE id = 1",
-                [&enc],
-            )?;
+            c.execute("UPDATE account SET totp_pending_enc = ?1 WHERE id = 1", [&enc])?;
             Ok(())
         })
         .await?;
@@ -261,11 +249,10 @@ pub async fn totp_disable(
     state
         .with_db(move |c| {
             reauth(c, now, &req.current_auth_key, &info)?;
-            let (enc, last): (Option<Vec<u8>>, i64) = c.query_row(
-                "SELECT totp_secret_enc, totp_last_step FROM account WHERE id = 1",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )?;
+            let (enc, last): (Option<Vec<u8>>, i64) =
+                c.query_row("SELECT totp_secret_enc, totp_last_step FROM account WHERE id = 1", [], |r| {
+                    Ok((r.get(0)?, r.get(1)?))
+                })?;
             let enc = enc.ok_or(ApiError::BadRequest("2FA belum aktif"))?;
             let secret = open_totp_secret(&st, &enc)?;
             if totp::verify(&secret, &req.code, now, last).is_none() {
@@ -297,10 +284,7 @@ pub struct SessionInfo {
 }
 
 /// `GET /api/sessions`
-pub async fn list_sessions(
-    State(state): State<AppState>,
-    s: Session,
-) -> ApiResult<Json<Vec<SessionInfo>>> {
+pub async fn list_sessions(State(state): State<AppState>, s: Session) -> ApiResult<Json<Vec<SessionInfo>>> {
     state
         .with_db(move |c| {
             let mut stmt = c.prepare(

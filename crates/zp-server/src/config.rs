@@ -22,6 +22,8 @@ pub struct Config {
     pub require_setup_token: bool,
     /// Entri di tempat sampah dihapus permanen setelah sekian hari.
     pub trash_retention_days: i64,
+    /// (Development) folder UI hasil `npm run build`. Di rilis, UI tertanam di exe.
+    pub web_dir: Option<PathBuf>,
 }
 
 impl Default for Config {
@@ -34,6 +36,7 @@ impl Default for Config {
             session_absolute_hours: 12,
             require_setup_token: true,
             trash_retention_days: 30,
+            web_dir: None,
         }
     }
 }
@@ -57,8 +60,7 @@ impl Config {
     pub fn load(path: Option<&std::path::Path>) -> Result<Self, ConfigError> {
         let cfg: Config = match path {
             Some(p) => {
-                let text = std::fs::read_to_string(p)
-                    .map_err(|e| ConfigError::Read(p.to_path_buf(), e))?;
+                let text = std::fs::read_to_string(p).map_err(|e| ConfigError::Read(p.to_path_buf(), e))?;
                 toml::from_str(&text)?
             }
             None => Config::default(),
@@ -107,8 +109,7 @@ mod tests {
 
     #[test]
     fn parses_toml() -> Result<(), ConfigError> {
-        let c: Config =
-            toml::from_str("listen = \"127.0.0.1:9000\"\nallowed_hosts = [\"a.ts.net\"]\n")?;
+        let c: Config = toml::from_str("listen = \"127.0.0.1:9000\"\nallowed_hosts = [\"a.ts.net\"]\n")?;
         c.validate()?;
         assert_eq!(c.listen.port(), 9000);
         assert_eq!(c.session_idle_minutes, 30);

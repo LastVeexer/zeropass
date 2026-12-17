@@ -7,16 +7,18 @@
 //!
 //! Spesifikasi lengkap: `docs/CRYPTO.md`. Urutan membaca modul yang
 //! disarankan: [`secret`] → [`random`] → [`kdf`] → [`aead`] → [`keys`]
-//! → [`item`] → [`generator`].
+//! → [`item`] → [`generator`] → [`totp`] → [`export`].
 
 pub mod aead;
 pub mod error;
+pub mod export;
 pub mod generator;
 pub mod item;
 pub mod kdf;
 pub mod keys;
 pub mod random;
 pub mod secret;
+pub mod totp;
 
 pub use error::{Error, Result};
 

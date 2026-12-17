@@ -19,6 +19,8 @@ pub struct AppState {
     clock: Clock,
     /// Kunci lokal server: mengenkripsi rahasia TOTP. Bukan kunci vault.
     pub server_key: Arc<Key32>,
+    /// Header Content-Security-Policy (berisi hash script inline UI).
+    pub csp: Arc<String>,
 }
 
 impl AppState {
@@ -29,7 +31,14 @@ impl AppState {
             config: Arc::new(config),
             clock,
             server_key: Arc::new(server_key),
+            csp: Arc::new(crate::security::CSP.to_string()),
         }
+    }
+
+    /// Mengatur CSP berdasarkan `index.html` UI.
+    pub fn with_ui_index(mut self, index_html: &str) -> Self {
+        self.csp = Arc::new(crate::security::csp_for_index(index_html));
+        self
     }
 
     /// Waktu sekarang (ms).
@@ -46,9 +55,7 @@ impl AppState {
     {
         let db = self.db.clone();
         tokio::task::spawn_blocking(move || {
-            let mut guard = db
-                .lock()
-                .map_err(|_| ApiError::Internal("db mutex poisoned".into()))?;
+            let mut guard = db.lock().map_err(|_| ApiError::Internal("db mutex poisoned".into()))?;
             f(&mut guard)
         })
         .await

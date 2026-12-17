@@ -102,11 +102,8 @@ impl RecoveryKey {
                 })
                 .collect(),
         );
-        let raw = Zeroizing::new(
-            BASE32_NOPAD
-                .decode(cleaned.as_bytes())
-                .map_err(|_| Error::InvalidRecoveryKey)?,
-        );
+        let raw =
+            Zeroizing::new(BASE32_NOPAD.decode(cleaned.as_bytes()).map_err(|_| Error::InvalidRecoveryKey)?);
         if raw.len() != KEY_LEN + RECOVERY_CHECKSUM_LEN {
             return Err(Error::InvalidRecoveryKey);
         }
@@ -163,11 +160,7 @@ pub fn create_account(password: &str, params: KdfParams) -> Result<NewAccount> {
 
 /// Bagian deterministik dari [`create_account`] setelah kunci login diturunkan.
 #[doc(hidden)]
-pub fn create_account_with(
-    login: &LoginKeys,
-    salt: [u8; SALT_LEN],
-    params: KdfParams,
-) -> Result<NewAccount> {
+pub fn create_account_with(login: &LoginKeys, salt: [u8; SALT_LEN], params: KdfParams) -> Result<NewAccount> {
     let vault_key = VaultKey::generate()?;
     let recovery_key = RecoveryKey::generate()?;
     Ok(NewAccount {
@@ -188,11 +181,7 @@ pub fn open_vault(login: &LoginKeys, vk_wrapped_master: &[u8]) -> Result<VaultKe
 
 /// Membuka vault memakai Recovery Key.
 pub fn recover_vault(recovery_key: &RecoveryKey, vk_wrapped_recovery: &[u8]) -> Result<VaultKey> {
-    VaultKey::unwrap(
-        &recovery_key.wrap_key()?,
-        vk_wrapped_recovery,
-        AAD_VK_RECOVERY,
-    )
+    VaultKey::unwrap(&recovery_key.wrap_key()?, vk_wrapped_recovery, AAD_VK_RECOVERY)
 }
 
 /// Hasil ganti master password; semua dikirim ke server.
@@ -266,17 +255,10 @@ mod tests {
 
         // Password salah gagal
         let wrong = login("master-salah", &[1; 16]);
-        assert_eq!(
-            open_vault(&wrong, &acc.vk_wrapped_master),
-            Err(Error::Decrypt)
-        );
+        assert_eq!(open_vault(&wrong, &acc.vk_wrapped_master), Err(Error::Decrypt));
 
         // Pemulihan lewat Recovery Key yang diketik ulang
-        let typed = acc
-            .recovery_key
-            .to_display()
-            .to_lowercase()
-            .replace('-', " ");
+        let typed = acc.recovery_key.to_display().to_lowercase().replace('-', " ");
         let rk = RecoveryKey::parse(&typed)?;
         let vk = recover_vault(&rk, &acc.vk_wrapped_recovery)?;
         assert_eq!(vk, acc.vault_key);
@@ -314,10 +296,7 @@ mod tests {
         s[0] = if s[0] == 'A' { 'B' } else { 'A' };
         let typo: String = s.into_iter().collect();
         assert_eq!(RecoveryKey::parse(&typo), Err(Error::InvalidRecoveryKey));
-        assert_eq!(
-            RecoveryKey::parse("terlalu-pendek"),
-            Err(Error::InvalidRecoveryKey)
-        );
+        assert_eq!(RecoveryKey::parse("terlalu-pendek"), Err(Error::InvalidRecoveryKey));
         Ok(())
     }
 

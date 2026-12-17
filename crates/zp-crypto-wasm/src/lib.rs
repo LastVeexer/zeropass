@@ -72,29 +72,19 @@ impl NewAccount {
     /// Recovery Auth Key untuk server.
     #[wasm_bindgen(getter, js_name = recoveryAuthKey)]
     pub fn recovery_auth_key(&self) -> Result<Vec<u8>, JsError> {
-        Ok(self
-            .inner
-            .recovery_key
-            .auth_key()
-            .map_err(js_err)?
-            .expose()
-            .to_vec())
+        Ok(self.inner.recovery_key.auth_key().map_err(js_err)?.expose().to_vec())
     }
     /// Mengubah hasil setup menjadi vault yang terbuka.
     #[wasm_bindgen(js_name = intoVault)]
     pub fn into_vault(self) -> Vault {
-        Vault {
-            key: self.inner.vault_key.clone(),
-        }
+        Vault { key: self.inner.vault_key.clone() }
     }
 }
 
 /// Setup pertama kali.
 #[wasm_bindgen(js_name = createAccount)]
 pub fn create_account(password: &str, m_kib: u32, t: u32, p: u32) -> Result<NewAccount, JsError> {
-    keys::create_account(password, params(m_kib, t, p))
-        .map(|inner| NewAccount { inner })
-        .map_err(js_err)
+    keys::create_account(password, params(m_kib, t, p)).map(|inner| NewAccount { inner }).map_err(js_err)
 }
 
 /// Kunci hasil login (sebelum vault dibuka).
@@ -106,13 +96,7 @@ pub struct LoginSession {
 #[wasm_bindgen]
 impl LoginSession {
     /// Menjalankan Argon2id. Parameter dari server divalidasi batas minimumnya.
-    pub fn derive(
-        password: &str,
-        salt: &[u8],
-        m_kib: u32,
-        t: u32,
-        p: u32,
-    ) -> Result<LoginSession, JsError> {
+    pub fn derive(password: &str, salt: &[u8], m_kib: u32, t: u32, p: u32) -> Result<LoginSession, JsError> {
         LoginKeys::derive(password, salt, &params(m_kib, t, p))
             .map(|keys| LoginSession { keys })
             .map_err(js_err)
@@ -125,9 +109,7 @@ impl LoginSession {
     /// Membuka Vault Key. Objek ini boleh di-`free()` setelahnya.
     #[wasm_bindgen(js_name = openVault)]
     pub fn open_vault(&self, vk_wrapped_master: &[u8]) -> Result<Vault, JsError> {
-        keys::open_vault(&self.keys, vk_wrapped_master)
-            .map(|key| Vault { key })
-            .map_err(js_err)
+        keys::open_vault(&self.keys, vk_wrapped_master).map(|key| Vault { key }).map_err(js_err)
     }
 }
 
@@ -142,9 +124,7 @@ pub fn recovery_auth_key(recovery_key: &str) -> Result<Vec<u8>, JsError> {
 #[wasm_bindgen(js_name = recoverVault)]
 pub fn recover_vault(recovery_key: &str, vk_wrapped_recovery: &[u8]) -> Result<Vault, JsError> {
     let rk = RecoveryKey::parse(recovery_key).map_err(js_err)?;
-    keys::recover_vault(&rk, vk_wrapped_recovery)
-        .map(|key| Vault { key })
-        .map_err(js_err)
+    keys::recover_vault(&rk, vk_wrapped_recovery).map(|key| Vault { key }).map_err(js_err)
 }
 
 /// Data ganti master password untuk dikirim ke server.
@@ -163,11 +143,7 @@ impl PasswordChange {
     /// Parameter KDF sebagai `[m_kib, t, p]`.
     #[wasm_bindgen(getter, js_name = kdfParams)]
     pub fn kdf_params(&self) -> Vec<u32> {
-        vec![
-            self.inner.params.m_kib,
-            self.inner.params.t,
-            self.inner.params.p,
-        ]
+        vec![self.inner.params.m_kib, self.inner.params.t, self.inner.params.p]
     }
     /// Auth Key baru.
     #[wasm_bindgen(getter, js_name = authKey)]
@@ -262,17 +238,8 @@ pub fn generate_password(
     symbols: bool,
     avoid_ambiguous: bool,
 ) -> Result<String, JsError> {
-    let o = PasswordOptions {
-        length,
-        lowercase,
-        uppercase,
-        digits,
-        symbols,
-        avoid_ambiguous,
-    };
-    generator::generate_password(&o)
-        .map(|s| s.to_string())
-        .map_err(js_err)
+    let o = PasswordOptions { length, lowercase, uppercase, digits, symbols, avoid_ambiguous };
+    generator::generate_password(&o).map(|s| s.to_string()).map_err(js_err)
 }
 
 /// Perkiraan entropi password (bit) untuk pengaturan yang diberikan.
@@ -285,13 +252,46 @@ pub fn password_entropy(
     symbols: bool,
     avoid_ambiguous: bool,
 ) -> f64 {
-    PasswordOptions {
-        length,
-        lowercase,
-        uppercase,
-        digits,
-        symbols,
-        avoid_ambiguous,
-    }
-    .entropy_bits()
+    PasswordOptions { length, lowercase, uppercase, digits, symbols, avoid_ambiguous }.entropy_bits()
+}
+
+/// Membuat passphrase dari daftar kata EFF.
+#[wasm_bindgen(js_name = generatePassphrase)]
+pub fn generate_passphrase(
+    words: usize,
+    separator: &str,
+    capitalize: bool,
+    include_number: bool,
+) -> Result<String, JsError> {
+    let o =
+        generator::PassphraseOptions { words, separator: separator.to_string(), capitalize, include_number };
+    generator::generate_passphrase(&o).map(|s| s.to_string()).map_err(js_err)
+}
+
+/// Perkiraan entropi passphrase (bit).
+#[wasm_bindgen(js_name = passphraseEntropy)]
+pub fn passphrase_entropy(words: usize, include_number: bool) -> f64 {
+    generator::PassphraseOptions { words, include_number, ..Default::default() }.entropy_bits()
+}
+
+/// Kode TOTP entri saat ini. Mengembalikan `[kode, sisa_detik, periode]` sebagai string,
+/// atau error jika rahasia tidak valid.
+#[wasm_bindgen(js_name = totpNow)]
+pub fn totp_now(secret: &str, now_ms: f64) -> Result<Vec<String>, JsError> {
+    let spec = zp_crypto::totp::TotpSpec::parse(secret).map_err(js_err)?;
+    #[allow(clippy::cast_possible_truncation)]
+    let (code, left) = spec.now(now_ms as i64);
+    Ok(vec![code, left.to_string(), spec.period.to_string()])
+}
+
+/// Mengenkripsi data ekspor `.zpx` dengan password ekspor (parameter KDF default).
+#[wasm_bindgen(js_name = exportSeal)]
+pub fn export_seal(password: &str, data: &[u8]) -> Result<Vec<u8>, JsError> {
+    zp_crypto::export::seal(password, data, &KdfParams::DEFAULT).map_err(js_err)
+}
+
+/// Membuka file `.zpx`.
+#[wasm_bindgen(js_name = exportOpen)]
+pub fn export_open(password: &str, data: &[u8]) -> Result<Vec<u8>, JsError> {
+    zp_crypto::export::open(password, data).map(|z| z.to_vec()).map_err(js_err)
 }

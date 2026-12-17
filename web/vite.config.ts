@@ -14,6 +14,26 @@ export default defineConfig({
 			adapter: adapter({ fallback: 'index.html', strict: true })
 		})
 	],
+	server: {
+		// `npm run dev`: teruskan /api ke zeropass.exe lokal (lihat docs/DEVELOPMENT.md).
+		proxy: {
+			'/api': {
+				target: 'http://127.0.0.1:8743',
+				changeOrigin: true,
+				configure: (proxy) => {
+					proxy.on('proxyReq', (req) => {
+						if (req.getHeader('origin')) req.setHeader('origin', 'http://127.0.0.1:8743');
+					});
+				}
+			}
+		}
+	},
+	build: {
+		// Jangan inline aset kecil sebagai data: URL; CSP server hanya mengizinkan font-src 'self'.
+		assetsInlineLimit: 0,
+		// Kamus zxcvbn (~1,5 MB) sengaja satu chunk yang dimuat saat dibutuhkan.
+		chunkSizeWarningLimit: 2500
+	},
 	test: {
 		include: ['src/**/*.test.ts']
 	}

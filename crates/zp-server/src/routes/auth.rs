@@ -32,30 +32,21 @@ fn account_exists(conn: &Connection) -> ApiResult<bool> {
 pub async fn status(State(state): State<AppState>) -> ApiResult<impl IntoResponse> {
     let require = state.config.require_setup_token;
     let setup = state.with_db(|c| account_exists(c)).await?;
-    Ok(Json(
-        json!({ "setup": setup, "setup_token_required": !setup && require, "version": crate::VERSION }),
-    ))
+    Ok(Json(json!({ "setup": setup, "setup_token_required": !setup && require, "version": crate::VERSION })))
 }
 
 /// Saat server start dan akun belum ada: membuat token setup sekali pakai.
 /// Token ditulis ke `setup-token.txt` di folder data; hanya hash-nya di database.
-pub fn prepare_setup_token(
-    conn: &Connection,
-    data_dir: &std::path::Path,
-) -> ApiResult<Option<String>> {
+pub fn prepare_setup_token(conn: &Connection, data_dir: &std::path::Path) -> ApiResult<Option<String>> {
     if account_exists(conn)? {
         let _ = std::fs::remove_file(data_dir.join("setup-token.txt"));
         return Ok(None);
     }
-    let raw: [u8; 10] =
-        zp_crypto::random::array().map_err(|e| ApiError::Internal(e.to_string()))?;
+    let raw: [u8; 10] = zp_crypto::random::array().map_err(|e| ApiError::Internal(e.to_string()))?;
     let token = data_encoding::BASE32_NOPAD.encode(&raw);
     conn.execute(
         "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
-        (
-            SETUP_TOKEN_KEY,
-            crate::util::b64(&Sha256::digest(token.as_bytes())),
-        ),
+        (SETUP_TOKEN_KEY, crate::util::b64(&Sha256::digest(token.as_bytes()))),
     )?;
     std::fs::write(data_dir.join("setup-token.txt"), &token)
         .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -85,7 +76,13 @@ pub struct SetupReq {
     /// Vault Key dibungkus Recovery Key.
     #[serde(with = "b64_bytes")]
     pub vk_wrapped_recovery: Vec<u8>,
+    /// Petunjuk master password (opsional, disimpan tanpa enkripsi).
+    #[serde(default)]
+    pub hint: String,
 }
+
+/// Panjang maksimum petunjuk.
+pub const MAX_HINT: usize = 100;
 
 /// `POST /api/setup`: membuat akun (sekali saja), lalu langsung login.
 pub async fn setup(
@@ -99,6 +96,9 @@ pub async fn setup(
     auth::require_key_len(&req.recovery_auth_key)?;
     require_wrapped(&req.vk_wrapped_master)?;
     require_wrapped(&req.vk_wrapped_recovery)?;
+    if req.hint.chars().count() > MAX_HINT {
+        return Err(ApiError::BadRequest("petunjuk terlalu panjang"));
+    }
     let auth_hash = auth::hash_secret(&req.auth_key)?;
     let recovery_hash = auth::hash_secret(&req.recovery_auth_key)?;
     let now = state.now();
@@ -113,7 +113,8 @@ pub async fn setup(
                 let stored: Option<String> = conn
                     .query_row("SELECT value FROM settings WHERE key = ?1", [SETUP_TOKEN_KEY], |r| r.get(0))
                     .optional()?;
-                let given = crate::util::b64(&Sha256::digest(req.setup_token.trim().to_ascii_uppercase().as_bytes()));
+                let given =
+                    crate::util::b64(&Sha256::digest(req.setup_token.trim().to_ascii_uppercase().as_bytes()));
                 let ok = stored.is_some_and(|s| bool::from(s.as_bytes().ct_eq(given.as_bytes())));
                 if !ok {
                     db::audit(conn, now, "setup_rejected", &info)?;
@@ -123,8 +124,8 @@ pub async fn setup(
             let tx = conn.transaction()?;
             tx.execute(
                 "INSERT INTO account (id, kdf_m_kib, kdf_t, kdf_p, salt, auth_hash, recovery_auth_hash,
-                    vk_wrapped_master, vk_wrapped_recovery, created_at, updated_at)
-                 VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
+                    vk_wrapped_master, vk_wrapped_recovery, hint, created_at, updated_at)
+                 VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?10, ?9, ?9)",
                 (
                     req.kdf.m_kib,
                     req.kdf.t,
@@ -135,6 +136,7 @@ pub async fn setup(
                     &req.vk_wrapped_master,
                     &req.vk_wrapped_recovery,
                     now,
+                    req.hint.trim(),
                 ),
             )?;
             tx.execute("DELETE FROM settings WHERE key = ?1", [SETUP_TOKEN_KEY])?;
@@ -146,11 +148,7 @@ pub async fn setup(
         })
         .await?;
     let cookie = auth::session_cookie(&token, state.config.session_absolute_hours * 3600);
-    Ok((
-        StatusCode::CREATED,
-        AppendHeaders([(header::SET_COOKIE, cookie)]),
-        Json(json!({ "ok": true })),
-    ))
+    Ok((StatusCode::CREATED, AppendHeaders([(header::SET_COOKIE, cookie)]), Json(json!({ "ok": true }))))
 }
 
 /// Jawaban `GET /api/prelogin`.
@@ -161,26 +159,21 @@ pub struct PreloginRes {
     pub salt: Vec<u8>,
     /// Parameter KDF.
     pub kdf: KdfJson,
+    /// Petunjuk master password (bisa kosong).
+    pub hint: String,
 }
 
 /// `GET /api/prelogin`: salt dan parameter KDF untuk menurunkan kunci di browser.
 pub async fn prelogin(State(state): State<AppState>) -> ApiResult<Json<PreloginRes>> {
     state
         .with_db(|c| {
-            c.query_row(
-                "SELECT salt, kdf_m_kib, kdf_t, kdf_p FROM account WHERE id = 1",
-                [],
-                |r| {
-                    Ok(PreloginRes {
-                        salt: r.get(0)?,
-                        kdf: KdfJson {
-                            m_kib: r.get(1)?,
-                            t: r.get(2)?,
-                            p: r.get(3)?,
-                        },
-                    })
-                },
-            )
+            c.query_row("SELECT salt, kdf_m_kib, kdf_t, kdf_p, hint FROM account WHERE id = 1", [], |r| {
+                Ok(PreloginRes {
+                    salt: r.get(0)?,
+                    kdf: KdfJson { m_kib: r.get(1)?, t: r.get(2)?, p: r.get(3)? },
+                    hint: r.get(4)?,
+                })
+            })
             .optional()?
             .ok_or(ApiError::NotFound)
         })
@@ -223,22 +216,19 @@ pub async fn login(
             if !auth::verify_secret(&req.auth_key, &hash) {
                 auth::record_attempt(conn, now, false, "login")?;
                 db::audit(conn, now, "login_failed", &info)?;
-                return Err(ApiError::LoginFailed);
+                return Err(ApiError::LoginFailedRemaining(auth::remaining_attempts(conn)?));
             }
             if let Some(enc) = totp_enc {
                 let Some(code) = req.totp_code.as_deref() else {
                     return Err(ApiError::TotpRequired);
                 };
                 let secret = super::account::open_totp_secret(&st, &enc)?;
-                let Some(step) = crate::totp::verify(&secret, code, now, last_step) else {
+                let Some(step) = zp_crypto::totp::verify(&secret, code, now, last_step) else {
                     auth::record_attempt(conn, now, false, "login")?;
                     db::audit(conn, now, "login_failed_totp", &info)?;
-                    return Err(ApiError::LoginFailed);
+                    return Err(ApiError::LoginFailedRemaining(auth::remaining_attempts(conn)?));
                 };
-                conn.execute(
-                    "UPDATE account SET totp_last_step = ?1 WHERE id = 1",
-                    [step],
-                )?;
+                conn.execute("UPDATE account SET totp_last_step = ?1 WHERE id = 1", [step])?;
             }
             auth::record_attempt(conn, now, true, "login")?;
             db::audit(conn, now, "login", &info)?;
@@ -246,17 +236,11 @@ pub async fn login(
         })
         .await?;
     let cookie = auth::session_cookie(&token, state.config.session_absolute_hours * 3600);
-    Ok((
-        AppendHeaders([(header::SET_COOKIE, cookie)]),
-        Json(json!({ "ok": true })),
-    ))
+    Ok((AppendHeaders([(header::SET_COOKIE, cookie)]), Json(json!({ "ok": true }))))
 }
 
 /// `POST /api/logout`
-pub async fn logout(
-    State(state): State<AppState>,
-    session: Session,
-) -> ApiResult<impl IntoResponse> {
+pub async fn logout(State(state): State<AppState>, session: Session) -> ApiResult<impl IntoResponse> {
     let now = state.now();
     state
         .with_db(move |c| {
@@ -265,10 +249,7 @@ pub async fn logout(
             Ok(())
         })
         .await?;
-    Ok((
-        AppendHeaders([(header::SET_COOKIE, auth::clear_cookie())]),
-        Json(json!({ "ok": true })),
-    ))
+    Ok((AppendHeaders([(header::SET_COOKIE, auth::clear_cookie())]), Json(json!({ "ok": true }))))
 }
 
 /// `GET /api/recovery`: Vault Key yang dibungkus Recovery Key.
@@ -276,13 +257,9 @@ pub async fn logout(
 pub async fn recovery_prelogin(State(state): State<AppState>) -> ApiResult<impl IntoResponse> {
     let w: Vec<u8> = state
         .with_db(|c| {
-            c.query_row(
-                "SELECT vk_wrapped_recovery FROM account WHERE id = 1",
-                [],
-                |r| r.get(0),
-            )
-            .optional()?
-            .ok_or(ApiError::NotFound)
+            c.query_row("SELECT vk_wrapped_recovery FROM account WHERE id = 1", [], |r| r.get(0))
+                .optional()?
+                .ok_or(ApiError::NotFound)
         })
         .await?;
     Ok(Json(json!({ "vk_wrapped_recovery": crate::util::b64(&w) })))
@@ -351,8 +328,5 @@ pub async fn recover(
         })
         .await?;
     let cookie = auth::session_cookie(&token, state.config.session_absolute_hours * 3600);
-    Ok((
-        AppendHeaders([(header::SET_COOKIE, cookie)]),
-        Json(json!({ "ok": true })),
-    ))
+    Ok((AppendHeaders([(header::SET_COOKIE, cookie)]), Json(json!({ "ok": true }))))
 }

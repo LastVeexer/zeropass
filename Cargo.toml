@@ -20,8 +20,6 @@ expect_used = "warn"
 # Argon2 is extremely slow without optimisations; keep tests fast.
 [profile.dev.package.argon2]
 opt-level = 3
-[profile.dev.package.blake2]
-opt-level = 3
 
 [profile.release]
 lto = true

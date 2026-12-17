@@ -59,17 +59,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let listen = cfg.listen;
     let retention = cfg.trash_retention_days;
-    let state = AppState::new(conn, cfg, key, Arc::new(zp_server::util::now_ms));
+    let web_index =
+        cfg.web_dir.as_ref().map(|d| std::fs::read_to_string(d.join("index.html"))).transpose()?;
+    let mut state = AppState::new(conn, cfg, key, Arc::new(zp_server::util::now_ms));
+    if let Some(html) = web_index {
+        state = state.with_ui_index(&html);
+    }
 
     // Bersihkan tempat sampah saat start lalu setiap jam.
     let st = state.clone();
     tokio::spawn(async move {
         loop {
             let now = st.now();
-            match st
-                .with_db(move |c| routes::vault::purge_trash(c, now, retention))
-                .await
-            {
+            match st.with_db(move |c| routes::vault::purge_trash(c, now, retention)).await {
                 Ok(n) if n > 0 => tracing::info!(n, "entri lama di tempat sampah dihapus"),
                 Ok(_) => {}
                 Err(e) => tracing::error!(%e, "gagal membersihkan tempat sampah"),
@@ -80,10 +82,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let app = routes::router(state);
     let listener = tokio::net::TcpListener::bind(listen).await?;
-    tracing::info!(
-        "ZeroPass {} mendengarkan di http://{listen}",
-        zp_server::VERSION
-    );
+    tracing::info!("ZeroPass {} mendengarkan di http://{listen}", zp_server::VERSION);
     axum::serve(listener, app)
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;

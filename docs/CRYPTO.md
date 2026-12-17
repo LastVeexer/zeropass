@@ -71,7 +71,20 @@ byte 25..   : ciphertext + tag Poly1305 (16 byte)
 | Entri vault | `"zp1/item/" + item_id (UUID)` |
 | Rahasia TOTP akun (2FA login) | dienkripsi server dengan kunci lokal server, lihat ARCHITECTURE |
 
-Isi entri sebelum dienkripsi adalah JSON: `{ "type": "login", "name", "username", "password", "urls": [], "notes", "totp", "fields": [], "favorite", "created", "modified" }`. Seluruh JSON dienkripsi, termasuk nama dan URL. Sebelum dienkripsi, JSON diberi padding spasi sampai kelipatan 256 byte supaya ukuran ciphertext tidak membocorkan panjang password.
+Isi entri sebelum dienkripsi adalah JSON: `{ "type": "login", "name", "username", "password", "urls": [], "notes", "totp", "fields": [], "favorite", "created", "modified", "password_changed" }`. Seluruh JSON dienkripsi, termasuk nama dan URL. Sebelum dienkripsi, JSON diberi padding spasi sampai kelipatan 256 byte supaya ukuran ciphertext tidak membocorkan panjang password.
+
+**Ekspor `.zpx`:** isi vault (JSON `{ "format": "zeropass-export", "version": 1, "exported_at", "items": [...] }`) dienkripsi dengan *password ekspor* terpisah, bukan Vault Key, supaya berkas bisa dibuka tanpa server. Susunan berkas:
+
+```
+byte 0..3   : "ZPX1"
+byte 4..15  : m_kib, t, p Argon2id (u32 little-endian)
+byte 16..31 : salt (16 byte acak)
+byte 32..   : blob ZP1, kunci = Argon2id(password ekspor, salt), AAD = "zp1/export" + 32 byte header
+```
+
+Header ikut di AAD, jadi parameter KDF tidak bisa diubah tanpa terdeteksi. Parameter dibatasi sama seperti master password.
+
+**TOTP entri:** kode 2FA untuk akun di dalam vault dihitung di browser (`zp-crypto/src/totp.rs` lewat WASM), dari secret Base32 atau URI `otpauth://` (SHA-1/256/512, 6–8 digit, periode 15–120 detik). Rahasianya tidak pernah keluar dari entri terenkripsi.
 
 **Validasi parameter KDF di klien:** browser menolak parameter dari server di bawah 64 MiB / 2 iterasi atau di atas 1 GiB / 20 iterasi. Server yang disusupi tidak bisa diam-diam melemahkan Argon2id.
 

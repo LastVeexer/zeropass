@@ -35,14 +35,16 @@ Setiap file Rust dibuka dengan komentar `//!` berbahasa Indonesia yang menjelask
 | `src/aead.rs` | `seal`/`open` XChaCha20-Poly1305, format blob ZP1 | `keys`, `item` |
 | `src/keys.rs` | `VaultKey`, `RecoveryKey` (Base32 + checksum, `auth_key()` untuk server), `create_account`, `open_vault`, `recover_vault`, `change_password`, `rotate_recovery_key` | WASM |
 | `src/item.rs` | `VaultItem` (JSON), validasi UUID, enkripsi dengan AAD + padding 256 byte | WASM |
-| `src/generator.rs` | Generator password seragam, estimasi entropi | WASM |
+| `src/generator.rs` | Generator password seragam dan passphrase (EFF Large Wordlist, `data/`), estimasi entropi | WASM |
+| `src/totp.rs` | TOTP RFC 6238: `TotpSpec::parse` (Base32 / `otpauth://`), `code_at`, `verify` | WASM, server |
+| `src/export.rs` | Berkas ekspor `.zpx`: `seal`/`open` dengan password ekspor (Argon2id + XChaCha20-Poly1305) | WASM |
 | `crosscheck/` | Skrip Python yang memverifikasi golden vector dengan implementasi independen | manual |
 
 ### `crates/zp-crypto-wasm` (M1)
 
 | File | Fungsi |
 |------|--------|
-| `src/lib.rs` | Kelas JS: `NewAccount`, `LoginSession`, `Vault`, `PasswordChange`, `RecoveryRotation`; fungsi `createAccount`, `recoverVault`, `generatePassword`. Kunci tetap di memori WASM, dihapus saat `free()` |
+| `src/lib.rs` | Kelas JS: `NewAccount`, `LoginSession`, `Vault`, `PasswordChange`, `RecoveryRotation`; fungsi `createAccount`, `recoverVault`, `recoveryAuthKey`, `generatePassword`, `generatePassphrase`, `totpNow`, `exportSeal`, `exportOpen`. Kunci tetap di memori WASM, dihapus saat `free()` |
 | `tests/wasm.rs` | Test end-to-end di WebAssembly |
 
 ### `crates/zp-server` (M2) → `zeropass.exe`
@@ -52,6 +54,7 @@ Baca dengan urutan: `config` → `db` → `state` → `error` → `security` →
 | File | Fungsi |
 |------|--------|
 | `migrations/0001_init.sql` | Skema database (akun tunggal, items, sesi, percobaan login, audit) |
+| `migrations/0002_hint.sql` | Kolom `hint` (petunjuk master password) |
 | `src/main.rs` | Start: baca argumen/config, buka DB + migrasi, `server.key`, token setup, bersih-bersih tempat sampah tiap jam |
 | `src/lib.rs` | Daftar modul (dipakai juga oleh test) |
 | `src/config.rs` | Struktur `config.toml` + aturan (wajib loopback, batas sesi) |
@@ -68,21 +71,56 @@ Baca dengan urutan: `config` → `db` → `state` → `error` → `security` →
 | `src/routes/account.rs` | ganti password, Recovery Key baru, 2FA, sesi, audit (re-auth untuk aksi sensitif) |
 | `tests/api.rs` | 13 skenario integrasi lewat router lengkap |
 
-### `web/` (M0, kerangka)
+### `web/` (M3) → antarmuka di browser
+
+Semua kripto berjalan di browser lewat WASM. Svelte 5 (runes) + SvelteKit 3, dibangun menjadi file statis (SPA).
+Import internal memakai alias `#lib/...` (SvelteKit 3 menghapus `$lib`).
 
 | File | Fungsi |
 |------|--------|
 | `scripts/build-wasm.mjs` | Build crate WASM dan generate binding ke `src/lib/crypto/pkg/` (tidak di-commit) |
+| `vite.config.ts` | `adapter-static` (SPA), proxy `/api` untuk `npm run dev`, aset tidak di-inline (CSP), vitest |
+| `playwright.config.ts`, `e2e/vault.spec.ts` | Test end-to-end alur lengkap (lihat DEVELOPMENT.md) |
+| `src/app.html` | Kerangka HTML: `lang="id"`, tema gelap default, tanpa referrer |
+| **lib — inti** | |
+| `src/lib/api.ts` | `api()`: fetch ke `/api`, `ApiError` (kode, `retryAfter`, `remainingAttempts`), tipe respons |
+| `src/lib/b64.ts` | Base64 ↔ `Uint8Array` |
 | `src/lib/crypto/index.ts` | `loadCrypto()`: memuat modul WASM sekali |
-| `src/lib/crypto/crypto.test.ts` | Test vitest: setup, login ulang, password salah, generator |
-| `src/routes/+layout.ts` | Mematikan SSR: semua kripto hanya di browser |
-| `src/routes/+page.svelte` | Halaman sementara yang memuat modul kripto |
-| `vite.config.ts` | `adapter-static` (SPA) untuk di-embed ke exe; konfigurasi vitest |
+| `src/lib/vault/session.svelte.ts` | **Pusat state**: fase (setup/locked/unlocked), setup, unlock, lock, pemulihan, simpan/hapus entri, ganti password, Recovery Key baru. Vault Key hanya di objek WASM |
+| `src/lib/vault/types.ts` | Bentuk `VaultItem`/`Entry` (sama dengan `zp-crypto/src/item.rs`) |
+| `src/lib/vault/autolock.svelte.ts` | Auto-lock idle dan saat tab tersembunyi; hitung mundur untuk sidebar |
+| `src/lib/prefs.svelte.ts` | Preferensi non-rahasia di `localStorage` (tema, auto-lock, clipboard, urutan) |
+| `src/lib/clipboard.svelte.ts` | `copySecret()` + pembersihan clipboard, `showToast()` |
+| `src/lib/strength.ts` | Pengukur kekuatan zxcvbn-ts (dimuat saat dibutuhkan), `quickScore()` |
+| `src/lib/csv.ts` (+ `csv.test.ts`) | Parser CSV, impor Bitwarden/Chrome/ZeroPass, ekspor CSV dengan pengaman formula |
+| `src/lib/format.ts`, `src/lib/tile.ts` | Format tanggal Indonesia; warna/huruf tile entri |
+| `src/lib/styles/zeropass.css` | Token desain (salinan `docs/design/tokens/zeropass.css`) |
+| `src/lib/styles/app.css` | Status interaktif, input asli, area gulir, responsif |
+| **lib — komponen** | |
+| `components/SecretField.svelte` | Input rahasia dengan tombol mata |
+| `components/StrengthMeter.svelte` | Bar 4 segmen + label + perkiraan waktu tebak |
+| `components/Generator.svelte` | Generator password/passphrase (tanpa riwayat) |
+| `components/EntryDetail.svelte` | Tampilan detail entri (salin, TOTP, badge kekuatan/dipakai ulang) |
+| `components/EntryEditor.svelte` | Form tambah/edit (`Ctrl S`), popover generator, validasi TOTP |
+| `components/TotpCode.svelte` | Kode TOTP berjalan + cincin hitung mundur |
+| `components/Dialog.svelte` | Modal dengan fokus terjebak dan Esc |
+| `components/RecoveryKeyBox.svelte` | Grid Recovery Key 11×5 + salin/unduh |
+| `components/ClipboardToast.svelte`, `EntryTile.svelte`, `PwText.svelte` | Toast, tile entri, password berwarna |
+| **routes** | |
+| `routes/+layout.svelte` | Font/gaya, `session.init()`, pengalihan sesuai fase |
+| `routes/setup/+page.svelte` | Setup 3 langkah: master password → Recovery Key → selesai |
+| `routes/unlock/+page.svelte` | Buka vault + kode 2FA 6 kotak, info jeda/sisa percobaan |
+| `routes/recover/+page.svelte` | Pemulihan dengan Recovery Key + master password baru |
+| `routes/(app)/+layout.svelte` | Sidebar, tab bar ponsel, auto-lock, `Ctrl L` |
+| `routes/(app)/vault/+page.svelte` | Daftar + detail/edit; status di URL (`?f=`, `?id=`, `&edit=1`, `&new=`) |
+| `routes/(app)/generator/+page.svelte` | Generator mandiri |
+| `routes/(app)/settings/+page.svelte` | Keamanan (password, 2FA, Recovery Key, sesi), auto-lock, tema, log |
+| `routes/(app)/backup/+page.svelte` | Ekspor .zpx/CSV, impor CSV/.zpx |
 
 ## Direncanakan
 
 | Path | Milestone |
 |------|-----------|
-| `web/src/routes/*`, `web/src/lib/vault/` | M3 |
+| `web/src/routes/(app)/backup` daftar backup server | M4 |
 | `scripts/*.ps1` | M4–M5 |
 | `crates/zp-updater/`, `crates/zp-release/`, `zp-crypto/src/signing.rs` | M5 |

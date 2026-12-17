@@ -5,7 +5,7 @@
 //! Server **tidak pernah** melihat master password, Vault Key, atau isi vault.
 //!
 //! Urutan membaca: [`config`] → [`db`] → [`state`] → [`error`] →
-//! [`security`] → [`auth`] → [`totp`] → [`routes`].
+//! [`security`] → [`auth`] → [`routes`].
 
 pub mod auth;
 pub mod config;
@@ -14,7 +14,7 @@ pub mod error;
 pub mod routes;
 pub mod security;
 pub mod state;
-pub mod totp;
+
 pub mod util;
 
 pub use routes::router;

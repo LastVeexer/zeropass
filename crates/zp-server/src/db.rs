@@ -9,7 +9,8 @@ use std::path::Path;
 
 /// Daftar migrasi berurutan. Jangan pernah mengubah migrasi yang sudah dirilis;
 /// tambahkan file baru.
-pub const MIGRATIONS: &[(i64, &str)] = &[(1, include_str!("../migrations/0001_init.sql"))];
+pub const MIGRATIONS: &[(i64, &str)] =
+    &[(1, include_str!("../migrations/0001_init.sql")), (2, include_str!("../migrations/0002_hint.sql"))];
 
 /// Versi skema terbaru.
 pub fn latest_version() -> i64 {
@@ -35,10 +36,7 @@ pub fn open(path: &Path, backup_dir: &Path) -> rusqlite::Result<Connection> {
     if current > 0 && current < latest_version() {
         std::fs::create_dir_all(backup_dir)
             .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
-        let target = backup_dir.join(format!(
-            "pre-migrate-v{current}-{}.db",
-            crate::util::now_ms()
-        ));
+        let target = backup_dir.join(format!("pre-migrate-v{current}-{}.db", crate::util::now_ms()));
         backup_to(&conn, &target)?;
     }
     migrate(&conn)?;
@@ -55,11 +53,11 @@ pub fn open_in_memory() -> rusqlite::Result<Connection> {
 
 /// Versi skema saat ini (0 jika database baru).
 pub fn current_version(conn: &Connection) -> rusqlite::Result<i64> {
-    conn.execute_batch("CREATE TABLE IF NOT EXISTS _migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);")?;
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS _migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);",
+    )?;
     Ok(conn
-        .query_row("SELECT MAX(version) FROM _migrations", [], |r| {
-            r.get::<_, Option<i64>>(0)
-        })
+        .query_row("SELECT MAX(version) FROM _migrations", [], |r| r.get::<_, Option<i64>>(0))
         .optional()?
         .flatten()
         .unwrap_or(0))

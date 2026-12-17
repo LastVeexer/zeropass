@@ -35,13 +35,9 @@ pub struct KdfJson {
 impl KdfJson {
     /// Validasi batas (server menolak parameter lemah dari klien).
     pub fn validate(self) -> ApiResult<Self> {
-        KdfParams {
-            m_kib: self.m_kib,
-            t: self.t,
-            p: self.p,
-        }
-        .validate()
-        .map_err(|_| ApiError::BadRequest("parameter KDF tidak valid"))?;
+        KdfParams { m_kib: self.m_kib, t: self.t, p: self.p }
+            .validate()
+            .map_err(|_| ApiError::BadRequest("parameter KDF tidak valid"))?;
         Ok(self)
     }
 }
@@ -57,11 +53,7 @@ pub fn require_wrapped(w: &[u8]) -> ApiResult<()> {
 
 /// Memastikan salt berukuran benar.
 pub fn require_salt(s: &[u8]) -> ApiResult<()> {
-    if s.len() == zp_crypto::kdf::SALT_LEN {
-        Ok(())
-    } else {
-        Err(ApiError::BadRequest("salt tidak valid"))
-    }
+    if s.len() == zp_crypto::kdf::SALT_LEN { Ok(()) } else { Err(ApiError::BadRequest("salt tidak valid")) }
 }
 
 async fn api_not_found() -> ApiError {
@@ -77,15 +69,9 @@ pub fn router(state: AppState) -> Router {
         .route("/prelogin", get(auth::prelogin))
         .route("/login", post(auth::login))
         .route("/logout", post(auth::logout))
-        .route(
-            "/recovery",
-            get(auth::recovery_prelogin).post(auth::recover),
-        )
+        .route("/recovery", get(auth::recovery_prelogin).post(auth::recover))
         .route("/vault", get(vault::get_vault))
-        .route(
-            "/items/{id}",
-            put(vault::put_item).delete(vault::delete_item),
-        )
+        .route("/items/{id}", put(vault::put_item).delete(vault::delete_item))
         .route("/items/{id}/restore", post(vault::restore_item))
         .route("/account", get(account::get_account))
         .route("/account/password", post(account::change_password))
@@ -98,13 +84,16 @@ pub fn router(state: AppState) -> Router {
         .route("/audit", get(account::audit_log))
         .fallback(api_not_found);
 
-    Router::new()
-        .nest("/api", api)
-        .layer(DefaultBodyLimit::max(BODY_LIMIT))
-        .layer(middleware::from_fn_with_state(
-            state.clone(),
-            security::guard,
-        ))
-        .layer(middleware::from_fn(security::headers))
+    let mut app = Router::new().nest("/api", api);
+    if let Some(dir) = state.config.web_dir.clone() {
+        // SPA: path yang bukan file dilayani index.html (routing di browser).
+        let index = dir.join("index.html");
+        let serve =
+            tower_http::services::ServeDir::new(dir).fallback(tower_http::services::ServeFile::new(index));
+        app = app.fallback_service(serve);
+    }
+    app.layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .layer(middleware::from_fn_with_state(state.clone(), security::guard))
+        .layer(middleware::from_fn_with_state(state.clone(), security::headers))
         .with_state(state)
 }

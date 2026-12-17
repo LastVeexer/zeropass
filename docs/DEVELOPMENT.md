@@ -32,7 +32,7 @@ cargo deny check            # butuh: cargo install cargo-deny
 cargo run -p zp-server --bin zeropass -- --config config-dev.toml
 # Token setup muncul di log dan di zeropass-dev-data/setup-token.txt
 
-# UI
+# UI (server dev di atas harus jalan; /api diteruskan ke 127.0.0.1:8743)
 cd web
 npm install
 npm run dev                 # build WASM lalu buka http://localhost:5173
@@ -40,6 +40,32 @@ npm test                    # build WASM lalu vitest
 npm run check               # cek tipe TypeScript/Svelte
 npm run build               # hasil di web/build (nanti di-embed ke zeropass.exe)
 ```
+
+Catatan: reload halaman = vault terkunci (kunci hanya ada di memori). Itu disengaja.
+
+### Mencoba UI hasil build lewat server
+
+Tambahkan ke `config-dev.toml`:
+
+```toml
+allowed_hosts = ["localhost:8743", "127.0.0.1:8743"]
+web_dir = "web/build"
+```
+
+lalu `npm run build` dan buka http://localhost:8743. Ini paling mirip kondisi produksi (CSP aktif).
+
+### Tes end-to-end (Playwright)
+
+Butuh server **dengan database kosong** (hapus `zeropass-dev-data`) dan `web_dir` seperti di atas.
+
+```powershell
+cd web
+npx playwright install chromium        # sekali saja
+$env:ZP_SETUP_TOKEN = Get-Content ..\zeropass-dev-data\setup-token.txt
+npm run test:e2e
+```
+
+Tes `e2e/vault.spec.ts` menjalankan alur lengkap: setup, tambah entri, cari, kunci/buka, 2FA, ekspor/impor `.zpx`, impor CSV Bitwarden, tempat sampah, dan pemulihan dengan Recovery Key. Pakai `$env:CHROME_PATH` untuk memakai Chrome yang sudah terpasang.
 
 ## Alur kerja Git
 

@@ -100,7 +100,7 @@ Desktop dirancang pada 1440×900, ponsel pada 390×844. Breakpoint: `< 768 px` =
 |---|----------|-------|----------------|
 | 00 | `00-design-system.png` | Design system | Referensi token dan komponen |
 | 01 | `01-setup-master-password.png` | Setup langkah 1 | Stepper 3 langkah. Tombol lanjut aktif hanya jika skor ≥ 3 dan konfirmasi cocok. Petunjuk opsional, disimpan tanpa enkripsi (diberi tahu). Banner "Tidak ada reset password" wajib. |
-| 02 | `02-setup-recovery-key.png` | Setup langkah 2 | Recovery Key 8 grup × 4 karakter, mono. Salin/unduh/cetak. "Buat vault" aktif hanya jika grup ke-*n* (acak) diketik benar **dan** checkbox dicentang. |
+| 02 | `02-setup-recovery-key.png` | Setup langkah 2 | Recovery Key 11 grup × 5 karakter Base32, mono (256 bit + checksum; revisi dari 8×4 saat implementasi). Salin/unduh/cetak. "Buat vault" aktif hanya jika grup ke-*n* (acak) diketik benar **dan** checkbox dicentang. |
 | 03 | `03-unlock.png` | Unlock | Fokus otomatis ke master password; `Enter` membuka. Tampilkan host tailnet dan versi. Tautan ke alur Recovery Key. |
 | 03b | `03b-unlock-error-2fa.png` | Unlock gagal + 2FA | Pesan sisa percobaan sebelum jeda. Kode TOTP 6 kotak, tempel otomatis terpecah. |
 | 04 | `04-vault-list-detail.png` | Vault | Tiga kolom: sidebar, daftar (Favorit lalu A–Z), detail. Timer auto-lock dan tombol "Kunci vault" (`Ctrl L`) selalu terlihat di sidebar. |

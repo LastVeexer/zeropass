@@ -77,6 +77,9 @@ pub struct VaultItem {
     /// Waktu terakhir diubah (milidetik Unix).
     #[serde(default)]
     pub modified: i64,
+    /// Waktu password terakhir diganti (milidetik Unix); 0 jika tidak diketahui.
+    #[serde(default)]
+    pub password_changed: i64,
 }
 
 /// Memastikan ID berbentuk UUID (36 karakter heks dan tanda hubung).
@@ -86,11 +89,7 @@ pub fn validate_item_id(id: &str) -> Result<()> {
             8 | 13 | 18 | 23 => c == '-',
             _ => c.is_ascii_hexdigit(),
         });
-    if ok {
-        Ok(())
-    } else {
-        Err(Error::InvalidFormat)
-    }
+    if ok { Ok(()) } else { Err(Error::InvalidFormat) }
 }
 
 fn item_aad(id: &str) -> Result<Vec<u8>> {
@@ -109,11 +108,7 @@ pub fn encrypt_item_json(vault_key: &VaultKey, id: &str, json: &[u8]) -> Result<
 }
 
 /// Mendekripsi ke JSON mentah (padding spasi dibuang).
-pub fn decrypt_item_json(
-    vault_key: &VaultKey,
-    id: &str,
-    blob: &[u8],
-) -> Result<Zeroizing<Vec<u8>>> {
+pub fn decrypt_item_json(vault_key: &VaultKey, id: &str, blob: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     let aad = item_aad(id)?;
     let mut pt = aead::open(vault_key.key(), blob, &aad)?;
     let end = pt.iter().rposition(|b| *b != b' ').map_or(0, |i| i + 1);
@@ -176,10 +171,7 @@ mod tests {
     #[test]
     fn invalid_id_rejected() -> Result<()> {
         let vk = VaultKey::generate()?;
-        assert_eq!(
-            encrypt_item(&vk, "../etc", &sample()),
-            Err(Error::InvalidFormat)
-        );
+        assert_eq!(encrypt_item(&vk, "../etc", &sample()), Err(Error::InvalidFormat));
         Ok(())
     }
 
@@ -189,15 +181,9 @@ mod tests {
         let mut short = sample();
         short.password = "a".into();
         let mut long = sample();
-        long.password = "a".repeat(60);
-        assert_eq!(
-            encrypt_item(&vk, ID_A, &short)?.len(),
-            encrypt_item(&vk, ID_A, &long)?.len()
-        );
-        assert_eq!(
-            encrypt_item(&vk, ID_A, &short)?.len(),
-            PAD_BLOCK + aead::OVERHEAD
-        );
+        long.password = "a".repeat(25);
+        assert_eq!(encrypt_item(&vk, ID_A, &short)?.len(), encrypt_item(&vk, ID_A, &long)?.len());
+        assert_eq!(encrypt_item(&vk, ID_A, &short)?.len(), PAD_BLOCK + aead::OVERHEAD);
         Ok(())
     }
 

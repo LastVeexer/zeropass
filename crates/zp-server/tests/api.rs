@@ -41,12 +41,7 @@ struct Resp {
 
 impl Resp {
     fn cookie(&self) -> String {
-        let sc = self
-            .headers
-            .get(header::SET_COOKIE)
-            .expect("set-cookie")
-            .to_str()
-            .unwrap();
+        let sc = self.headers.get(header::SET_COOKIE).expect("set-cookie").to_str().unwrap();
         sc.split(';').next().unwrap().to_string()
     }
 }
@@ -60,22 +55,12 @@ impl App {
         };
         std::fs::create_dir_all(&cfg.data_dir).unwrap();
         let conn = db::open_in_memory().unwrap();
-        let setup_token = routes::auth::prepare_setup_token(&conn, &cfg.data_dir)
-            .unwrap()
-            .unwrap();
+        let setup_token = routes::auth::prepare_setup_token(&conn, &cfg.data_dir).unwrap().unwrap();
         let clock = Arc::new(AtomicI64::new(T0));
         let c2 = clock.clone();
-        let state = AppState::new(
-            conn,
-            cfg,
-            Key32::from_bytes([9; 32]),
-            Arc::new(move || c2.load(Ordering::SeqCst)),
-        );
-        Self {
-            router: routes::router(state),
-            clock,
-            setup_token,
-        }
+        let state =
+            AppState::new(conn, cfg, Key32::from_bytes([9; 32]), Arc::new(move || c2.load(Ordering::SeqCst)));
+        Self { router: routes::router(state), clock, setup_token }
     }
 
     fn advance(&self, ms: i64) {
@@ -88,32 +73,18 @@ impl App {
         let headers = res.headers().clone();
         let bytes = res.into_body().collect().await.unwrap().to_bytes();
         let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-        Resp {
-            status,
-            headers,
-            json,
-        }
+        Resp { status, headers, json }
     }
 
-    async fn call(
-        &self,
-        method: &str,
-        path: &str,
-        cookie: Option<&str>,
-        body: Option<Value>,
-    ) -> Resp {
-        let mut b = Request::builder()
-            .method(method)
-            .uri(path)
-            .header(header::HOST, HOST);
+    async fn call(&self, method: &str, path: &str, cookie: Option<&str>, body: Option<Value>) -> Resp {
+        let mut b = Request::builder().method(method).uri(path).header(header::HOST, HOST);
         if let Some(c) = cookie {
             b = b.header(header::COOKIE, c);
         }
         let req = match body {
-            Some(v) => b
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(v.to_string()))
-                .unwrap(),
+            Some(v) => {
+                b.header(header::CONTENT_TYPE, "application/json").body(Body::from(v.to_string())).unwrap()
+            }
             None => b.body(Body::empty()).unwrap(),
         };
         self.send(req).await
@@ -139,20 +110,14 @@ fn setup_body(acc: &NewAccount, token: &str) -> Value {
         "recovery_auth_key": b64(acc.recovery_key.auth_key().unwrap().expose()),
         "vk_wrapped_master": b64(&acc.vk_wrapped_master),
         "vk_wrapped_recovery": b64(&acc.vk_wrapped_recovery),
+        "hint": "kopi pagi",
     })
 }
 
 async fn setup_account(app: &App) -> (NewAccount, LoginKeys, String) {
     let lk = login_keys(1);
     let acc = keys::create_account_with(&lk, [3; 16], KdfParams::DEFAULT).unwrap();
-    let r = app
-        .call(
-            "POST",
-            "/api/setup",
-            None,
-            Some(setup_body(&acc, &app.setup_token)),
-        )
-        .await;
+    let r = app.call("POST", "/api/setup", None, Some(setup_body(&acc, &app.setup_token))).await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.json);
     let cookie = r.cookie();
     (acc, lk, cookie)
@@ -175,20 +140,12 @@ async fn setup_requires_token_and_happens_once() {
 
     let lk = login_keys(1);
     let acc = keys::create_account_with(&lk, [3; 16], KdfParams::DEFAULT).unwrap();
-    let r = app
-        .call("POST", "/api/setup", None, Some(setup_body(&acc, "SALAH")))
-        .await;
+    let r = app.call("POST", "/api/setup", None, Some(setup_body(&acc, "SALAH"))).await;
     assert_eq!(r.status, StatusCode::FORBIDDEN);
 
     // Token boleh diketik huruf kecil.
-    let r = app
-        .call(
-            "POST",
-            "/api/setup",
-            None,
-            Some(setup_body(&acc, &app.setup_token.to_lowercase())),
-        )
-        .await;
+    let r =
+        app.call("POST", "/api/setup", None, Some(setup_body(&acc, &app.setup_token.to_lowercase()))).await;
     assert_eq!(r.status, StatusCode::CREATED);
     assert!(
         r.headers
@@ -199,19 +156,9 @@ async fn setup_requires_token_and_happens_once() {
             .contains("HttpOnly; Secure; SameSite=Strict")
     );
 
-    let r = app
-        .call(
-            "POST",
-            "/api/setup",
-            None,
-            Some(setup_body(&acc, &app.setup_token)),
-        )
-        .await;
+    let r = app.call("POST", "/api/setup", None, Some(setup_body(&acc, &app.setup_token))).await;
     assert_eq!(r.status, StatusCode::CONFLICT);
-    assert_eq!(
-        app.call("GET", "/api/status", None, None).await.json["setup"],
-        true
-    );
+    assert_eq!(app.call("GET", "/api/status", None, None).await.json["setup"], true);
 }
 
 #[tokio::test]
@@ -221,20 +168,10 @@ async fn setup_rejects_weak_kdf_and_bad_lengths() {
     let acc = keys::create_account_with(&lk, [3; 16], KdfParams::DEFAULT).unwrap();
     let mut body = setup_body(&acc, &app.setup_token);
     body["kdf"] = json!({ "m_kib": 1024, "t": 1, "p": 1 });
-    assert_eq!(
-        app.call("POST", "/api/setup", None, Some(body))
-            .await
-            .status,
-        StatusCode::BAD_REQUEST
-    );
+    assert_eq!(app.call("POST", "/api/setup", None, Some(body)).await.status, StatusCode::BAD_REQUEST);
     let mut body = setup_body(&acc, &app.setup_token);
     body["auth_key"] = json!(b64(&[1; 16]));
-    assert_eq!(
-        app.call("POST", "/api/setup", None, Some(body))
-            .await
-            .status,
-        StatusCode::BAD_REQUEST
-    );
+    assert_eq!(app.call("POST", "/api/setup", None, Some(body)).await.status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
@@ -244,134 +181,62 @@ async fn login_vault_items_logout() {
 
     let r = app.call("GET", "/api/prelogin", None, None).await;
     assert_eq!(r.json["salt"], b64(&acc.salt));
+    assert_eq!(r.json["hint"], "kopi pagi");
+    assert_eq!(r.json["hint"], "kopi pagi");
 
-    assert_eq!(
-        login(&app, &login_keys(2), None).await.json["error"],
-        "login_failed"
-    );
+    assert_eq!(login(&app, &login_keys(2), None).await.json["error"], "login_failed");
     let r = login(&app, &lk, None).await;
     assert_eq!(r.status, StatusCode::OK);
     let cookie = r.cookie();
 
     // Vault: kunci terbungkus bisa dibuka oleh "browser".
     let r = app.call("GET", "/api/vault", Some(&cookie), None).await;
-    let wrapped = STANDARD
-        .decode(r.json["vk_wrapped_master"].as_str().unwrap())
-        .unwrap();
+    let wrapped = STANDARD.decode(r.json["vk_wrapped_master"].as_str().unwrap()).unwrap();
     let vk = keys::open_vault(&lk, &wrapped).unwrap();
 
     // Buat entri.
     let blob = zp_crypto::item::encrypt_item_json(&vk, ID, br#"{"name":"Gmail"}"#).unwrap();
     let put = |rev: i64, blob: &[u8]| json!({ "revision": rev, "blob": b64(blob) });
-    let r = app
-        .call(
-            "PUT",
-            &format!("/api/items/{ID}"),
-            Some(&cookie),
-            Some(put(0, &blob)),
-        )
-        .await;
+    let r = app.call("PUT", &format!("/api/items/{ID}"), Some(&cookie), Some(put(0, &blob))).await;
     assert_eq!(r.json["revision"], 1);
     // Revisi basi → konflik.
-    let r = app
-        .call(
-            "PUT",
-            &format!("/api/items/{ID}"),
-            Some(&cookie),
-            Some(put(0, &blob)),
-        )
-        .await;
+    let r = app.call("PUT", &format!("/api/items/{ID}"), Some(&cookie), Some(put(0, &blob))).await;
     assert_eq!(r.status, StatusCode::CONFLICT);
-    let r = app
-        .call(
-            "PUT",
-            &format!("/api/items/{ID}"),
-            Some(&cookie),
-            Some(put(1, &blob)),
-        )
-        .await;
+    let r = app.call("PUT", &format!("/api/items/{ID}"), Some(&cookie), Some(put(1, &blob))).await;
     assert_eq!(r.json["revision"], 2);
 
     // Blob palsu / ID aneh ditolak.
-    let r = app
-        .call(
-            "PUT",
-            "/api/items/not-a-uuid",
-            Some(&cookie),
-            Some(put(0, &blob)),
-        )
-        .await;
+    let r = app.call("PUT", "/api/items/not-a-uuid", Some(&cookie), Some(put(0, &blob))).await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
-    let r = app
-        .call(
-            "PUT",
-            &format!("/api/items/{ID}"),
-            Some(&cookie),
-            Some(put(2, b"short")),
-        )
-        .await;
+    let r = app.call("PUT", &format!("/api/items/{ID}"), Some(&cookie), Some(put(2, b"short"))).await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
 
     // Hapus permanen harus lewat tempat sampah dulu.
-    let r = app
-        .call(
-            "DELETE",
-            &format!("/api/items/{ID}?permanent=true"),
-            Some(&cookie),
-            None,
-        )
-        .await;
+    let r = app.call("DELETE", &format!("/api/items/{ID}?permanent=true"), Some(&cookie), None).await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
-    let r = app
-        .call("DELETE", &format!("/api/items/{ID}"), Some(&cookie), None)
-        .await;
+    let r = app.call("DELETE", &format!("/api/items/{ID}"), Some(&cookie), None).await;
     assert_eq!(r.json["revision"], 3);
     let r = app.call("GET", "/api/vault", Some(&cookie), None).await;
     assert!(r.json["items"][0]["deleted_at"].is_i64());
-    let r = app
-        .call(
-            "POST",
-            &format!("/api/items/{ID}/restore"),
-            Some(&cookie),
-            None,
-        )
-        .await;
+    let r = app.call("POST", &format!("/api/items/{ID}/restore"), Some(&cookie), None).await;
     assert_eq!(r.json["revision"], 4);
     let r = app.call("GET", "/api/vault", Some(&cookie), None).await;
     let item = &r.json["items"][0];
     assert!(item["deleted_at"].is_null());
     let blob = STANDARD.decode(item["blob"].as_str().unwrap()).unwrap();
-    assert_eq!(
-        &*zp_crypto::item::decrypt_item_json(&vk, ID, &blob).unwrap(),
-        br#"{"name":"Gmail"}"#
-    );
+    assert_eq!(&*zp_crypto::item::decrypt_item_json(&vk, ID, &blob).unwrap(), br#"{"name":"Gmail"}"#);
 
     // Logout mencabut sesi.
-    assert_eq!(
-        app.call("POST", "/api/logout", Some(&cookie), None)
-            .await
-            .status,
-        StatusCode::OK
-    );
-    assert_eq!(
-        app.call("GET", "/api/vault", Some(&cookie), None)
-            .await
-            .status,
-        StatusCode::UNAUTHORIZED
-    );
+    assert_eq!(app.call("POST", "/api/logout", Some(&cookie), None).await.status, StatusCode::OK);
+    assert_eq!(app.call("GET", "/api/vault", Some(&cookie), None).await.status, StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]
 async fn unauthenticated_and_bogus_cookie_rejected() {
     let app = App::new();
     setup_account(&app).await;
-    assert_eq!(
-        app.call("GET", "/api/vault", None, None).await.status,
-        StatusCode::UNAUTHORIZED
-    );
-    let r = app
-        .call("GET", "/api/vault", Some("__Host-zp_session=palsu"), None)
-        .await;
+    assert_eq!(app.call("GET", "/api/vault", None, None).await.status, StatusCode::UNAUTHORIZED);
+    let r = app.call("GET", "/api/vault", Some("__Host-zp_session=palsu"), None).await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
 }
 
@@ -381,19 +246,9 @@ async fn session_idle_and_absolute_expiry() {
     let (_, lk, _) = setup_account(&app).await;
     let cookie = login(&app, &lk, None).await.cookie();
     app.advance(29 * 60_000);
-    assert_eq!(
-        app.call("GET", "/api/vault", Some(&cookie), None)
-            .await
-            .status,
-        StatusCode::OK
-    );
+    assert_eq!(app.call("GET", "/api/vault", Some(&cookie), None).await.status, StatusCode::OK);
     app.advance(31 * 60_000);
-    assert_eq!(
-        app.call("GET", "/api/vault", Some(&cookie), None)
-            .await
-            .status,
-        StatusCode::UNAUTHORIZED
-    );
+    assert_eq!(app.call("GET", "/api/vault", Some(&cookie), None).await.status, StatusCode::UNAUTHORIZED);
 
     // Batas absolut 12 jam walaupun aktif terus.
     let cookie = login(&app, &lk, None).await.cookie();
@@ -401,12 +256,7 @@ async fn session_idle_and_absolute_expiry() {
         app.advance(29 * 60_000);
         app.call("GET", "/api/vault", Some(&cookie), None).await;
     }
-    assert_eq!(
-        app.call("GET", "/api/vault", Some(&cookie), None)
-            .await
-            .status,
-        StatusCode::UNAUTHORIZED
-    );
+    assert_eq!(app.call("GET", "/api/vault", Some(&cookie), None).await.status, StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]
@@ -414,10 +264,7 @@ async fn lockout_after_repeated_failures() {
     let app = App::new();
     let (_, lk, _) = setup_account(&app).await;
     for _ in 0..5 {
-        assert_eq!(
-            login(&app, &login_keys(7), None).await.status,
-            StatusCode::UNAUTHORIZED
-        );
+        assert_eq!(login(&app, &login_keys(7), None).await.status, StatusCode::UNAUTHORIZED);
     }
     // Password benar pun ditolak selama terkunci.
     let r = login(&app, &lk, None).await;
@@ -431,16 +278,9 @@ async fn lockout_after_repeated_failures() {
 async fn host_and_origin_checks() {
     let app = App::new();
     let req = |host: &str| {
-        Request::builder()
-            .uri("/api/health")
-            .header(header::HOST, host)
-            .body(Body::empty())
-            .unwrap()
+        Request::builder().uri("/api/health").header(header::HOST, host).body(Body::empty()).unwrap()
     };
-    assert_eq!(
-        app.send(req("evil.com")).await.status,
-        StatusCode::FORBIDDEN
-    );
+    assert_eq!(app.send(req("evil.com")).await.status, StatusCode::FORBIDDEN);
     assert_eq!(app.send(req(HOST)).await.status, StatusCode::OK);
     assert_eq!(app.send(req("127.0.0.1:8743")).await.status, StatusCode::OK);
 
@@ -461,35 +301,21 @@ async fn host_and_origin_checks() {
             .body(Body::empty())
             .unwrap()
     };
-    assert_eq!(
-        app.send(post("https://evil.com")).await.status,
-        StatusCode::FORBIDDEN
-    );
+    assert_eq!(app.send(post("https://evil.com")).await.status, StatusCode::FORBIDDEN);
     // Origin benar lolos guard (lalu 401 karena belum login).
-    assert_eq!(
-        app.send(post(&format!("https://{HOST}"))).await.status,
-        StatusCode::UNAUTHORIZED
-    );
+    assert_eq!(app.send(post(&format!("https://{HOST}"))).await.status, StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]
 async fn security_headers_present() {
     let app = App::new();
     let r = app.call("GET", "/api/health", None, None).await;
-    let h = |k: &str| {
-        r.headers
-            .get(k)
-            .map(|v| v.to_str().unwrap().to_string())
-            .unwrap_or_default()
-    };
+    let h = |k: &str| r.headers.get(k).map(|v| v.to_str().unwrap().to_string()).unwrap_or_default();
     assert!(h("content-security-policy").contains("frame-ancestors 'none'"));
     assert_eq!(h("x-frame-options"), "DENY");
     assert_eq!(h("cache-control"), "no-store");
     assert_eq!(h("referrer-policy"), "no-referrer");
-    assert_eq!(
-        app.call("GET", "/api/tidak-ada", None, None).await.status,
-        StatusCode::NOT_FOUND
-    );
+    assert_eq!(app.call("GET", "/api/tidak-ada", None, None).await.status, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
@@ -498,13 +324,8 @@ async fn change_password_revokes_other_sessions() {
     let (_, lk, setup_cookie) = setup_account(&app).await;
     let cookie = login(&app, &lk, None).await.cookie();
     let r = app.call("GET", "/api/vault", Some(&cookie), None).await;
-    let vk = keys::open_vault(
-        &lk,
-        &STANDARD
-            .decode(r.json["vk_wrapped_master"].as_str().unwrap())
-            .unwrap(),
-    )
-    .unwrap();
+    let vk = keys::open_vault(&lk, &STANDARD.decode(r.json["vk_wrapped_master"].as_str().unwrap()).unwrap())
+        .unwrap();
 
     let new_lk = login_keys(5);
     let ch = keys::change_password_with(&vk, &new_lk, [4; 16], KdfParams::DEFAULT).unwrap();
@@ -518,48 +339,22 @@ async fn change_password_revokes_other_sessions() {
         })
     };
     // Re-auth salah ditolak.
-    let r = app
-        .call(
-            "POST",
-            "/api/account/password",
-            Some(&cookie),
-            Some(body(&login_keys(9))),
-        )
-        .await;
+    let r = app.call("POST", "/api/account/password", Some(&cookie), Some(body(&login_keys(9)))).await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
-    let r = app
-        .call(
-            "POST",
-            "/api/account/password",
-            Some(&cookie),
-            Some(body(&lk)),
-        )
-        .await;
+    let r = app.call("POST", "/api/account/password", Some(&cookie), Some(body(&lk))).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.json);
 
+    assert_eq!(app.call("GET", "/api/vault", Some(&cookie), None).await.status, StatusCode::OK);
     assert_eq!(
-        app.call("GET", "/api/vault", Some(&cookie), None)
-            .await
-            .status,
-        StatusCode::OK
-    );
-    assert_eq!(
-        app.call("GET", "/api/vault", Some(&setup_cookie), None)
-            .await
-            .status,
+        app.call("GET", "/api/vault", Some(&setup_cookie), None).await.status,
         StatusCode::UNAUTHORIZED
     );
-    assert_eq!(
-        login(&app, &lk, None).await.status,
-        StatusCode::UNAUTHORIZED
-    );
+    assert_eq!(login(&app, &lk, None).await.status, StatusCode::UNAUTHORIZED);
     let r = login(&app, &new_lk, None).await;
     assert_eq!(r.status, StatusCode::OK);
     let c2 = r.cookie();
     let r = app.call("GET", "/api/vault", Some(&c2), None).await;
-    let wrapped = STANDARD
-        .decode(r.json["vk_wrapped_master"].as_str().unwrap())
-        .unwrap();
+    let wrapped = STANDARD.decode(r.json["vk_wrapped_master"].as_str().unwrap()).unwrap();
     assert_eq!(keys::open_vault(&new_lk, &wrapped).unwrap(), vk);
 }
 
@@ -569,9 +364,7 @@ async fn recovery_flow() {
     let (acc, _lk, cookie) = setup_account(&app).await;
 
     let r = app.call("GET", "/api/recovery", None, None).await;
-    let wrapped_rec = STANDARD
-        .decode(r.json["vk_wrapped_recovery"].as_str().unwrap())
-        .unwrap();
+    let wrapped_rec = STANDARD.decode(r.json["vk_wrapped_recovery"].as_str().unwrap()).unwrap();
     let rk = keys::RecoveryKey::parse(&acc.recovery_key.to_display()).unwrap();
     let vk = keys::recover_vault(&rk, &wrapped_rec).unwrap();
 
@@ -587,27 +380,13 @@ async fn recovery_flow() {
         })
     };
     assert_eq!(
-        app.call("POST", "/api/recovery", None, Some(body(&[1; 32])))
-            .await
-            .status,
+        app.call("POST", "/api/recovery", None, Some(body(&[1; 32]))).await.status,
         StatusCode::UNAUTHORIZED
     );
-    let r = app
-        .call(
-            "POST",
-            "/api/recovery",
-            None,
-            Some(body(rk.auth_key().unwrap().expose())),
-        )
-        .await;
+    let r = app.call("POST", "/api/recovery", None, Some(body(rk.auth_key().unwrap().expose()))).await;
     assert_eq!(r.status, StatusCode::OK);
     // Sesi lama dicabut, password baru berlaku.
-    assert_eq!(
-        app.call("GET", "/api/vault", Some(&cookie), None)
-            .await
-            .status,
-        StatusCode::UNAUTHORIZED
-    );
+    assert_eq!(app.call("GET", "/api/vault", Some(&cookie), None).await.status, StatusCode::UNAUTHORIZED);
     assert_eq!(login(&app, &new_lk, None).await.status, StatusCode::OK);
 }
 
@@ -616,65 +395,29 @@ async fn totp_enable_login_and_replay() {
     let app = App::new();
     let (_, lk, cookie) = setup_account(&app).await;
     let reauth = json!({ "current_auth_key": b64(lk.auth_key.expose()) });
-    let r = app
-        .call(
-            "POST",
-            "/api/account/totp/setup",
-            Some(&cookie),
-            Some(reauth),
-        )
-        .await;
-    assert!(
-        r.json["otpauth_uri"]
-            .as_str()
-            .unwrap()
-            .starts_with("otpauth://totp/ZeroPass:")
-    );
-    let secret = data_encoding::BASE32_NOPAD
-        .decode(r.json["secret"].as_str().unwrap().as_bytes())
-        .unwrap();
+    let r = app.call("POST", "/api/account/totp/setup", Some(&cookie), Some(reauth)).await;
+    assert!(r.json["otpauth_uri"].as_str().unwrap().starts_with("otpauth://totp/ZeroPass:"));
+    let secret = data_encoding::BASE32_NOPAD.decode(r.json["secret"].as_str().unwrap().as_bytes()).unwrap();
     let code_now = |app: &App| {
         let now = app.clock.load(Ordering::SeqCst);
-        format!("{:06}", zp_server::totp::code_at(&secret, now / 1000 / 30))
+        format!("{:06}", zp_crypto::totp::code_at(&secret, now / 1000 / 30, 6))
     };
 
-    let r = app
-        .call(
-            "POST",
-            "/api/account/totp/enable",
-            Some(&cookie),
-            Some(json!({ "code": "000000" })),
-        )
-        .await;
+    let r =
+        app.call("POST", "/api/account/totp/enable", Some(&cookie), Some(json!({ "code": "000000" }))).await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
     let r = app
-        .call(
-            "POST",
-            "/api/account/totp/enable",
-            Some(&cookie),
-            Some(json!({ "code": code_now(&app) })),
-        )
+        .call("POST", "/api/account/totp/enable", Some(&cookie), Some(json!({ "code": code_now(&app) })))
         .await;
     assert_eq!(r.status, StatusCode::OK);
-    assert_eq!(
-        app.call("GET", "/api/account", Some(&cookie), None)
-            .await
-            .json["totp_enabled"],
-        true
-    );
+    assert_eq!(app.call("GET", "/api/account", Some(&cookie), None).await.json["totp_enabled"], true);
 
     // Tanpa kode → totp_required; kode yang sama tidak boleh dipakai ulang.
     assert_eq!(login(&app, &lk, None).await.json["error"], "totp_required");
     let same = code_now(&app);
-    assert_eq!(
-        login(&app, &lk, Some(&same)).await.status,
-        StatusCode::UNAUTHORIZED
-    );
+    assert_eq!(login(&app, &lk, Some(&same)).await.status, StatusCode::UNAUTHORIZED);
     app.advance(30_000);
-    assert_eq!(
-        login(&app, &lk, Some(&code_now(&app))).await.status,
-        StatusCode::OK
-    );
+    assert_eq!(login(&app, &lk, Some(&code_now(&app))).await.status, StatusCode::OK);
 }
 
 #[tokio::test]
@@ -685,33 +428,13 @@ async fn sessions_list_and_revoke_and_audit() {
     let r = app.call("GET", "/api/sessions", Some(&cookie), None).await;
     let list = r.json.as_array().unwrap();
     assert_eq!(list.len(), 2);
-    let other_id = list.iter().find(|s| s["current"] == false).unwrap()["id"]
-        .as_i64()
-        .unwrap();
-    let r = app
-        .call(
-            "DELETE",
-            &format!("/api/sessions/{other_id}"),
-            Some(&cookie),
-            None,
-        )
-        .await;
+    let other_id = list.iter().find(|s| s["current"] == false).unwrap()["id"].as_i64().unwrap();
+    let r = app.call("DELETE", &format!("/api/sessions/{other_id}"), Some(&cookie), None).await;
     assert_eq!(r.status, StatusCode::OK);
-    assert_eq!(
-        app.call("GET", "/api/vault", Some(&other), None)
-            .await
-            .status,
-        StatusCode::UNAUTHORIZED
-    );
+    assert_eq!(app.call("GET", "/api/vault", Some(&other), None).await.status, StatusCode::UNAUTHORIZED);
 
     let r = app.call("GET", "/api/audit", Some(&cookie), None).await;
-    let events: Vec<&str> = r
-        .json
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|e| e["event"].as_str().unwrap())
-        .collect();
+    let events: Vec<&str> = r.json.as_array().unwrap().iter().map(|e| e["event"].as_str().unwrap()).collect();
     assert!(events.contains(&"setup"));
     assert!(events.contains(&"login"));
     assert!(events.contains(&"session_revoked"));
@@ -726,9 +449,6 @@ async fn trash_purge() {
         [],
     )
     .unwrap();
-    assert_eq!(
-        routes::vault::purge_trash(&conn, 31 * 86_400_000, 30).unwrap(),
-        1
-    );
+    assert_eq!(routes::vault::purge_trash(&conn, 31 * 86_400_000, 30).unwrap(), 1);
     drop(app);
 }

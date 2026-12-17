@@ -32,17 +32,13 @@ pub const MAX_LOCK_MS: i64 = 3_600_000;
 
 fn hasher() -> ApiResult<Argon2<'static>> {
     // Parameter rekomendasi OWASP untuk Argon2id: 19 MiB, 2 iterasi.
-    let params =
-        Params::new(19 * 1024, 2, 1, None).map_err(|e| ApiError::Internal(e.to_string()))?;
+    let params = Params::new(19 * 1024, 2, 1, None).map_err(|e| ApiError::Internal(e.to_string()))?;
     Ok(Argon2::new(Algorithm::Argon2id, Version::V0x13, params))
 }
 
 /// Hash kunci rahasia (Auth Key / Recovery Auth Key) ke format PHC.
 pub fn hash_secret(secret: &[u8]) -> ApiResult<String> {
-    hasher()?
-        .hash_password(secret)
-        .map(|h| h.to_string())
-        .map_err(|e| ApiError::Internal(e.to_string()))
+    hasher()?.hash_password(secret).map(|h| h.to_string()).map_err(|e| ApiError::Internal(e.to_string()))
 }
 
 /// Memverifikasi kunci terhadap hash PHC (perbandingan waktu-konstan di library).
@@ -56,17 +52,12 @@ pub fn verify_secret(secret: &[u8], phc: &str) -> bool {
 
 /// Memastikan kunci dari browser berukuran 32 byte.
 pub fn require_key_len(k: &[u8]) -> ApiResult<()> {
-    if k.len() == 32 {
-        Ok(())
-    } else {
-        Err(ApiError::BadRequest("panjang kunci tidak valid"))
-    }
+    if k.len() == 32 { Ok(()) } else { Err(ApiError::BadRequest("panjang kunci tidak valid")) }
 }
 
 /// Membuat token sesi acak (dikembalikan: token untuk cookie, hash untuk DB).
 pub fn new_session_token() -> ApiResult<(String, Vec<u8>)> {
-    let raw: [u8; 32] =
-        zp_crypto::random::array().map_err(|e| ApiError::Internal(e.to_string()))?;
+    let raw: [u8; 32] = zp_crypto::random::array().map_err(|e| ApiError::Internal(e.to_string()))?;
     let token = URL_SAFE_NO_PAD.encode(raw);
     let hash = token_hash(&token);
     Ok((token, hash))
@@ -79,9 +70,7 @@ pub fn token_hash(token: &str) -> Vec<u8> {
 
 /// Header `Set-Cookie` untuk sesi baru.
 pub fn session_cookie(token: &str, max_age_s: i64) -> String {
-    format!(
-        "{SESSION_COOKIE}={token}; Path=/; Max-Age={max_age_s}; HttpOnly; Secure; SameSite=Strict"
-    )
+    format!("{SESSION_COOKIE}={token}; Path=/; Max-Age={max_age_s}; HttpOnly; Secure; SameSite=Strict")
 }
 
 /// Header `Set-Cookie` yang menghapus cookie.
@@ -102,12 +91,7 @@ pub fn read_session_token(headers: &HeaderMap) -> Option<String> {
 }
 
 /// Membuat sesi baru di database.
-pub fn create_session(
-    conn: &Connection,
-    state: &AppState,
-    now: i64,
-    user_agent: &str,
-) -> ApiResult<String> {
+pub fn create_session(conn: &Connection, state: &AppState, now: i64, user_agent: &str) -> ApiResult<String> {
     let (token, hash) = new_session_token()?;
     let expires = now + state.config.session_absolute_hours * 3_600_000;
     conn.execute(
@@ -127,10 +111,7 @@ pub struct Session {
 impl FromRequestParts<AppState> for Session {
     type Rejection = ApiError;
 
-    async fn from_request_parts(
-        parts: &mut Parts,
-        state: &AppState,
-    ) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
         let token = read_session_token(&parts.headers).ok_or(ApiError::Unauthorized)?;
         let hash = token_hash(&token);
         let now = state.now();
@@ -149,10 +130,7 @@ impl FromRequestParts<AppState> for Session {
                     conn.execute("DELETE FROM sessions WHERE id = ?1", [id])?;
                     return Err(ApiError::Unauthorized);
                 }
-                conn.execute(
-                    "UPDATE sessions SET last_seen_at = ?1 WHERE id = ?2",
-                    (now, id),
-                )?;
+                conn.execute("UPDATE sessions SET last_seen_at = ?1 WHERE id = ?2", (now, id))?;
                 Ok(Session { id })
             })
             .await
@@ -161,11 +139,10 @@ impl FromRequestParts<AppState> for Session {
 
 /// Memeriksa penguncian. Mengembalikan error 429 jika masih harus menunggu.
 pub fn check_lockout(conn: &Connection, now: i64) -> ApiResult<()> {
-    let last_success: i64 = conn.query_row(
-        "SELECT COALESCE(MAX(ts), 0) FROM login_attempts WHERE success = 1",
-        [],
-        |r| r.get(0),
-    )?;
+    let last_success: i64 =
+        conn.query_row("SELECT COALESCE(MAX(ts), 0) FROM login_attempts WHERE success = 1", [], |r| {
+            r.get(0)
+        })?;
     let (fails, last_fail): (i64, i64) = conn.query_row(
         "SELECT COUNT(*), COALESCE(MAX(ts), 0) FROM login_attempts WHERE success = 0 AND ts > ?1",
         [last_success],
@@ -184,6 +161,20 @@ pub fn check_lockout(conn: &Connection, now: i64) -> ApiResult<()> {
     Ok(())
 }
 
+/// Sisa percobaan gagal sebelum penguncian dimulai (0 = berikutnya terkunci).
+pub fn remaining_attempts(conn: &Connection) -> ApiResult<i64> {
+    let last_success: i64 =
+        conn.query_row("SELECT COALESCE(MAX(ts), 0) FROM login_attempts WHERE success = 1", [], |r| {
+            r.get(0)
+        })?;
+    let fails: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM login_attempts WHERE success = 0 AND ts > ?1",
+        [last_success],
+        |r| r.get(0),
+    )?;
+    Ok((FREE_ATTEMPTS - fails).max(0))
+}
+
 /// Mencatat percobaan login/recovery/reauth.
 pub fn record_attempt(conn: &Connection, now: i64, success: bool, kind: &str) -> ApiResult<()> {
     conn.execute(
@@ -191,10 +182,7 @@ pub fn record_attempt(conn: &Connection, now: i64, success: bool, kind: &str) ->
         (now, i64::from(success), kind),
     )?;
     // Simpan riwayat 30 hari saja.
-    conn.execute(
-        "DELETE FROM login_attempts WHERE ts < ?1",
-        [now - 30 * 86_400_000],
-    )?;
+    conn.execute("DELETE FROM login_attempts WHERE ts < ?1", [now - 30 * 86_400_000])?;
     Ok(())
 }
 
@@ -203,11 +191,7 @@ pub fn client_info(headers: &HeaderMap) -> String {
     let get = |n: &str| headers.get(n).and_then(|v| v.to_str().ok()).unwrap_or("");
     let who = get("tailscale-user-login");
     let ua = crate::util::truncate(get("user-agent"), 120);
-    if who.is_empty() {
-        ua
-    } else {
-        format!("{who} · {ua}")
-    }
+    if who.is_empty() { ua } else { format!("{who} · {ua}") }
 }
 
 #[cfg(test)]
@@ -229,9 +213,7 @@ mod tests {
         let mut h = HeaderMap::new();
         h.insert(
             axum::http::header::COOKIE,
-            "a=1; __Host-zp_session=abc; b=2"
-                .parse()
-                .unwrap_or_else(|_| unreachable!()),
+            "a=1; __Host-zp_session=abc; b=2".parse().unwrap_or_else(|_| unreachable!()),
         );
         assert_eq!(read_session_token(&h).as_deref(), Some("abc"));
     }
@@ -245,17 +227,11 @@ mod tests {
             record_attempt(&conn, t0 + i, false, "login")?;
         }
         // Kegagalan ke-5 → kunci 30 detik.
-        assert!(matches!(
-            check_lockout(&conn, t0 + 10),
-            Err(ApiError::TooManyAttempts(30))
-        ));
+        assert!(matches!(check_lockout(&conn, t0 + 10), Err(ApiError::TooManyAttempts(30))));
         assert!(check_lockout(&conn, t0 + 4 + BASE_LOCK_MS).is_ok());
         // Kegagalan ke-6 → 60 detik.
         record_attempt(&conn, t0 + 40_000, false, "login")?;
-        assert!(matches!(
-            check_lockout(&conn, t0 + 40_000),
-            Err(ApiError::TooManyAttempts(60))
-        ));
+        assert!(matches!(check_lockout(&conn, t0 + 40_000), Err(ApiError::TooManyAttempts(60))));
         // Login sukses mereset hitungan.
         record_attempt(&conn, t0 + 200_000, true, "login")?;
         assert!(check_lockout(&conn, t0 + 200_001).is_ok());

@@ -72,17 +72,14 @@ pub async fn get_vault(State(state): State<AppState>, _s: Session) -> ApiResult<
 }
 
 fn normalize_id(id: &str) -> ApiResult<String> {
-    zp_crypto::item::validate_item_id(id)
-        .map_err(|_| ApiError::BadRequest("ID entri tidak valid"))?;
+    zp_crypto::item::validate_item_id(id).map_err(|_| ApiError::BadRequest("ID entri tidak valid"))?;
     Ok(id.to_ascii_lowercase())
 }
 
 fn current_revision(c: &Connection, id: &str) -> ApiResult<Option<(i64, Option<i64>)>> {
-    Ok(c.query_row(
-        "SELECT revision, deleted_at FROM items WHERE id = ?1",
-        [id],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )
+    Ok(c.query_row("SELECT revision, deleted_at FROM items WHERE id = ?1", [id], |r| {
+        Ok((r.get(0)?, r.get(1)?))
+    })
     .optional()?)
 }
 

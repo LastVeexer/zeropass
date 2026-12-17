@@ -55,13 +55,7 @@ pub fn seal_with_nonce(
 ) -> Result<Vec<u8>> {
     let aad = full_aad(aad);
     let ct = cipher(key)?
-        .encrypt(
-            &XNonce::from(*nonce),
-            Payload {
-                msg: plaintext,
-                aad: &aad,
-            },
-        )
+        .encrypt(&XNonce::from(*nonce), Payload { msg: plaintext, aad: &aad })
         .map_err(|_| Error::Encrypt)?;
     let mut out = Vec::with_capacity(HEADER_LEN + ct.len());
     out.push(FORMAT_VERSION);
@@ -79,18 +73,10 @@ pub fn open(key: &Key32, blob: &[u8], aad: &[u8]) -> Result<Zeroizing<Vec<u8>>> 
     if blob[0] != FORMAT_VERSION {
         return Err(Error::InvalidFormat);
     }
-    let nonce: [u8; NONCE_LEN] = blob[1..HEADER_LEN]
-        .try_into()
-        .map_err(|_| Error::InvalidFormat)?;
+    let nonce: [u8; NONCE_LEN] = blob[1..HEADER_LEN].try_into().map_err(|_| Error::InvalidFormat)?;
     let aad = full_aad(aad);
     cipher(key)?
-        .decrypt(
-            &XNonce::from(nonce),
-            Payload {
-                msg: &blob[HEADER_LEN..],
-                aad: &aad,
-            },
-        )
+        .decrypt(&XNonce::from(nonce), Payload { msg: &blob[HEADER_LEN..], aad: &aad })
         .map(Zeroizing::new)
         .map_err(|_| Error::Decrypt)
 }
@@ -123,35 +109,23 @@ mod tests {
     #[test]
     fn wrong_key_fails() -> Result<()> {
         let blob = seal(&key(1), b"rahasia", b"ctx")?;
-        assert_eq!(
-            open(&key(2), &blob, b"ctx").map(|_| ()),
-            Err(Error::Decrypt)
-        );
+        assert_eq!(open(&key(2), &blob, b"ctx").map(|_| ()), Err(Error::Decrypt));
         Ok(())
     }
 
     #[test]
     fn wrong_aad_fails() -> Result<()> {
         let blob = seal(&key(1), b"rahasia", b"zp1/item/a")?;
-        assert_eq!(
-            open(&key(1), &blob, b"zp1/item/b").map(|_| ()),
-            Err(Error::Decrypt)
-        );
+        assert_eq!(open(&key(1), &blob, b"zp1/item/b").map(|_| ()), Err(Error::Decrypt));
         Ok(())
     }
 
     #[test]
     fn short_or_unknown_version_rejected() -> Result<()> {
-        assert_eq!(
-            open(&key(1), &[1u8; OVERHEAD - 1], b"").map(|_| ()),
-            Err(Error::InvalidFormat)
-        );
+        assert_eq!(open(&key(1), &[1u8; OVERHEAD - 1], b"").map(|_| ()), Err(Error::InvalidFormat));
         let mut blob = seal(&key(1), b"x", b"")?;
         blob[0] = 0x02;
-        assert_eq!(
-            open(&key(1), &blob, b"").map(|_| ()),
-            Err(Error::InvalidFormat)
-        );
+        assert_eq!(open(&key(1), &blob, b"").map(|_| ()), Err(Error::InvalidFormat));
         Ok(())
     }
 
@@ -163,7 +137,8 @@ mod tests {
         assert_eq!(hex::encode(&blob), GOLDEN_BLOB);
         Ok(())
     }
-    const GOLDEN_BLOB: &str = "01242424242424242424242424242424242424242424242424ff3ba50a3e453fd55989f91599df02e61fc42a080fa8c739";
+    const GOLDEN_BLOB: &str =
+        "01242424242424242424242424242424242424242424242424ff3ba50a3e453fd55989f91599df02e61fc42a080fa8c739";
 
     proptest! {
         #[test]

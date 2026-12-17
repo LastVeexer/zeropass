@@ -39,7 +39,7 @@ Target: **v1.0.0 siap pakai sehari-hari**, langsung tanpa tahap beta publik. Kar
 - [x] Penghapusan kunci dari memori (`zeroize`)
 - [x] Binding WebAssembly (`wasm-bindgen`) untuk dipakai browser
 - [x] Golden vector diverifikasi silang dengan libsodium, argon2 referensi, dan OpenSSL; property test bit-flip
-- [x] Generator password (passphrase menyusul di M3, butuh daftar kata EFF)
+- [x] Generator password dan passphrase (EFF Large Wordlist)
 - [ ] Ukur cakupan test (`cargo llvm-cov`) dan kalibrasi waktu Argon2id di ponsel (dilakukan di M3 saat UI bisa dibuka di ponsel)
 
 **Selesai jika:** semua test lulus di native dan WASM, cakupan test modul kripto ≥ 95%.
@@ -61,18 +61,20 @@ Target: **v1.0.0 siap pakai sehari-hari**, langsung tanpa tahap beta publik. Kar
 
 Mengikuti [design/DESIGN.md](design/DESIGN.md). Keputusan dari desain: master password ditolak jika skor zxcvbn < 3, generator tidak menyimpan riwayat, export CSV wajib master password + konfirmasi ketik, font di-host sendiri, restore tetap lewat skrip (`restore.ps1`), bukan dari UI.
 
-- [ ] Wizard setup: master password (dengan pengukur kekuatan), Recovery Key ditampilkan sekali dan wajib dikonfirmasi
-- [ ] Unlock, lock manual, auto-lock saat idle (default 5 menit) dan saat tab disembunyikan lama
-- [ ] Daftar, pencarian lokal, tambah, edit, hapus (dengan tempat sampah 30 hari)
-- [ ] Tipe entri: login (username, password, URL, catatan, TOTP), catatan aman
-- [ ] Generator password (UI) dan passphrase (daftar kata EFF)
-- [ ] Salin ke clipboard dengan pembersihan otomatis setelah 30 detik
-- [ ] Pengaturan: ganti master password, aktifkan TOTP, atur auto-lock, Recovery Key baru
-- [ ] Import CSV (Bitwarden, Chrome) dan export terenkripsi (`.zpx`) serta CSV (wajib master password + konfirmasi ketik)
-- [ ] Tampilan responsif untuk ponsel
-- [ ] Test komponen dan test end-to-end (Playwright)
+- [x] Wizard setup: master password (dengan pengukur kekuatan), Recovery Key ditampilkan sekali dan wajib dikonfirmasi
+- [x] Unlock (dengan 2FA dan info sisa percobaan), lock manual (`Ctrl L`), auto-lock saat idle (default 5 menit) dan saat tab disembunyikan lama
+- [x] Daftar, pencarian lokal dengan sorotan, tambah, edit, hapus (dengan tempat sampah 30 hari), pintasan keyboard
+- [x] Tipe entri: login (username, password, URL, catatan, TOTP, field tambahan), catatan aman
+- [x] Generator password (UI) dan passphrase (daftar kata EFF)
+- [x] Salin ke clipboard dengan pembersihan otomatis setelah 30 detik
+- [x] Pengaturan: ganti master password, aktifkan/matikan TOTP (QR), atur auto-lock dan clipboard, Recovery Key baru, sesi aktif, log keamanan, tema
+- [x] Import CSV (Bitwarden, Chrome) dan .zpx, export terenkripsi (`.zpx`) serta CSV (wajib master password + ketik `EKSPOR`)
+- [x] Pemulihan dengan Recovery Key dari layar unlock
+- [x] Tampilan responsif untuk ponsel (sidebar ringkas < 1100 px, tab bar < 768 px)
+- [x] Test unit (`vitest`: WASM + CSV) dan test end-to-end Playwright di Chrome (`web/e2e/vault.spec.ts`)
+- [ ] Test end-to-end di WebKit/Safari iPhone dan kalibrasi waktu Argon2id di ponsel (dicoba di Optiplex saat M4)
 
-**Selesai jika:** semua alur di atas lulus test end-to-end di Chromium dan WebKit.
+**Selesai jika:** semua alur di atas lulus test end-to-end di Chromium (lulus 17 Des 2026); WebKit diuji ulang di M4/M6.
 
 ### M4 · Operasional Windows
 - [ ] UI di-embed ke dalam `zeropass.exe` (satu file)

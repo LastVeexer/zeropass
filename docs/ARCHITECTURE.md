@@ -53,7 +53,7 @@ Semua endpoint di bawah `/api`, JSON, wajib cookie sesi kecuali yang ditandai *p
 | GET | `/api/health` | *publik*, status dan versi |
 | GET | `/api/status` | *publik*: sudah setup?, perlu token setup? |
 | POST | `/api/setup` | *publik, hanya sekali*: buat akun (wajib token dari `setup-token.txt`), langsung login |
-| GET | `/api/prelogin` | *publik*: salt + parameter KDF |
+| GET | `/api/prelogin` | *publik*: salt + parameter KDF + petunjuk password (`hint`, tidak terenkripsi, maks 100 karakter) |
 | POST | `/api/login` | *publik*: Auth Key (+ `totp_code`) → cookie sesi |
 | POST | `/api/logout` | cabut sesi |
 | GET | `/api/recovery` | *publik*: Vault Key terbungkus Recovery Key |
@@ -69,7 +69,7 @@ Semua endpoint di bawah `/api`, JSON, wajib cookie sesi kecuali yang ditandai *p
 | GET | `/api/sessions` / DELETE `/api/sessions/{id}` | kelola sesi aktif |
 | GET | `/api/audit?limit=` | log audit |
 
-Semua data biner (salt, kunci, blob) dikirim sebagai Base64 di JSON. Error selalu berbentuk `{ "error": "<kode>", "message": "..." }` dengan kode: `bad_request`, `unauthorized`, `login_failed`, `totp_required`, `forbidden`, `not_found`, `conflict`, `too_many_attempts` (+ `retry_after` detik), `too_large`, `internal`.
+Semua data biner (salt, kunci, blob) dikirim sebagai Base64 di JSON. Error selalu berbentuk `{ "error": "<kode>", "message": "..." }` dengan kode: `bad_request`, `unauthorized`, `login_failed`, `totp_required`, `forbidden`, `not_found`, `conflict`, `too_many_attempts` (+ `retry_after` detik); `login_failed` menyertakan `remaining_attempts` (sisa percobaan sebelum jeda), `too_large`, `internal`.
 | GET | `/api/update/check` | cek rilis baru di GitHub |
 | POST | `/api/update/apply` | wajib Auth Key ulang; jalankan updater |
 
@@ -102,7 +102,7 @@ settings(key TEXT PRIMARY KEY, value TEXT)
 _migrations(version INTEGER PRIMARY KEY, applied_at)
 ```
 
-Skema lengkap: `crates/zp-server/migrations/0001_init.sql`. `totp_secret_enc` dienkripsi dengan kunci server acak di `C:\ProgramData\ZeroPass\server.key` (dilindungi ACL Windows; perlindungan DPAPI ditambahkan di M4). Ini bukan rahasia vault; fungsinya hanya mencegah TOTP terbaca dari salinan database saja.
+Skema lengkap: `crates/zp-server/migrations/` (`0001_init.sql`, lalu `0002_hint.sql`, dst.). `totp_secret_enc` dienkripsi dengan kunci server acak di `C:\ProgramData\ZeroPass\server.key` (dilindungi ACL Windows; perlindungan DPAPI ditambahkan di M4). Ini bukan rahasia vault; fungsinya hanya mencegah TOTP terbaca dari salinan database saja.
 
 ## Konfigurasi
 
@@ -116,12 +116,15 @@ session_idle_minutes = 30
 session_absolute_hours = 12
 require_setup_token = true
 trash_retention_days = 30
+# web_dir = "C:\\path\\ke\\web\\build"   # hanya untuk development; di M4 UI di-embed ke exe
 
 [update]
 repo = "pemilik/zeropass"
 token_file = "C:\\ProgramData\\ZeroPass\\github-token.dpapi"   # token read-only, terenkripsi DPAPI
 channel = "stable"
 ```
+
+**CSP dan skrip inline:** SvelteKit menaruh skrip pemuat kecil di `index.html`. Saat start, server menghitung SHA-256 tiap `<script>` inline di `index.html` dan menambahkannya ke `script-src`, jadi CSP tetap tanpa `'unsafe-inline'`. Vite diatur `assetsInlineLimit: 0` supaya font tidak di-inline sebagai `data:` (CSP hanya mengizinkan `font-src 'self'`).
 
 ## Pengujian
 

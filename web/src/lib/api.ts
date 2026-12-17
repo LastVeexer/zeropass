@@ -1,0 +1,121 @@
+// Klien HTTP untuk API zeropass.exe. Semua request same-origin dengan cookie sesi.
+// Data biner dikirim sebagai Base64 (lihat docs/ARCHITECTURE.md bagian API).
+
+export class ApiError extends Error {
+	constructor(
+		public status: number,
+		public code: string,
+		message: string,
+		public retryAfter?: number,
+		public remainingAttempts?: number
+	) {
+		super(message);
+	}
+}
+
+type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+
+/** Dipanggil saat server menjawab 401 untuk request yang butuh sesi. */
+let onUnauthorized: (() => void) | null = null;
+export function setUnauthorizedHandler(fn: () => void) {
+	onUnauthorized = fn;
+}
+
+export async function api<T = unknown>(method: Method, path: string, body?: unknown): Promise<T> {
+	let res: Response;
+	try {
+		res = await fetch(`/api${path}`, {
+			method,
+			credentials: 'same-origin',
+			cache: 'no-store',
+			headers: body === undefined ? {} : { 'content-type': 'application/json' },
+			body: body === undefined ? undefined : JSON.stringify(body)
+		});
+	} catch {
+		throw new ApiError(0, 'network', 'Tidak bisa terhubung ke server ZeroPass.');
+	}
+	const data = await res.json().catch(() => ({}));
+	if (!res.ok) {
+		const err = new ApiError(
+			res.status,
+			data.error ?? 'unknown',
+			messageFor(data.error, data.message),
+			data.retry_after,
+			data.remaining_attempts
+		);
+		if (res.status === 401 && data.error === 'unauthorized') onUnauthorized?.();
+		throw err;
+	}
+	return data as T;
+}
+
+function messageFor(code: string | undefined, fallback: string | undefined): string {
+	switch (code) {
+		case 'login_failed':
+			return 'Master password atau kode salah.';
+		case 'totp_required':
+			return 'Masukkan kode 2FA.';
+		case 'too_many_attempts':
+			return 'Terlalu banyak percobaan.';
+		case 'conflict':
+			return fallback ?? 'Data sudah berubah di perangkat lain. Muat ulang lalu coba lagi.';
+		case 'unauthorized':
+			return 'Sesi berakhir. Silakan buka vault lagi.';
+		default:
+			return fallback ?? 'Terjadi kesalahan.';
+	}
+}
+
+export interface Kdf {
+	m_kib: number;
+	t: number;
+	p: number;
+}
+
+export interface Status {
+	setup: boolean;
+	setup_token_required: boolean;
+	version: string;
+}
+
+export interface Prelogin {
+	salt: string;
+	kdf: Kdf;
+	hint: string;
+}
+
+export interface ItemRow {
+	id: string;
+	revision: number;
+	blob: string;
+	created_at: number;
+	updated_at: number;
+	deleted_at: number | null;
+}
+
+export interface VaultRes {
+	vk_wrapped_master: string;
+	items: ItemRow[];
+}
+
+export interface AccountInfo {
+	totp_enabled: boolean;
+	created_at: number;
+	updated_at: number;
+	kdf: Kdf;
+}
+
+export interface SessionInfo {
+	id: number;
+	created_at: number;
+	last_seen_at: number;
+	expires_at: number;
+	user_agent: string;
+	current: boolean;
+}
+
+export interface AuditEntry {
+	ts: number;
+	event: string;
+	detail: string;
+}

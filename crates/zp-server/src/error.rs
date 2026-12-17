@@ -20,6 +20,9 @@ pub enum ApiError {
     /// Login gagal (password/kode salah).
     #[error("login gagal")]
     LoginFailed,
+    /// Login gagal, dengan sisa percobaan sebelum penguncian.
+    #[error("login gagal")]
+    LoginFailedRemaining(i64),
     /// Butuh kode TOTP.
     #[error("kode 2FA diperlukan")]
     TotpRequired,
@@ -48,7 +51,7 @@ impl ApiError {
         match self {
             Self::BadRequest(_) => (StatusCode::BAD_REQUEST, "bad_request"),
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized"),
-            Self::LoginFailed => (StatusCode::UNAUTHORIZED, "login_failed"),
+            Self::LoginFailed | Self::LoginFailedRemaining(_) => (StatusCode::UNAUTHORIZED, "login_failed"),
             Self::TotpRequired => (StatusCode::UNAUTHORIZED, "totp_required"),
             Self::Forbidden(_) => (StatusCode::FORBIDDEN, "forbidden"),
             Self::NotFound => (StatusCode::NOT_FOUND, "not_found"),
@@ -67,8 +70,10 @@ impl IntoResponse for ApiError {
             tracing::error!(%detail, "internal error");
         }
         let mut body = json!({ "error": code, "message": self.to_string() });
-        if let Self::TooManyAttempts(s) = self {
-            body["retry_after"] = json!(s);
+        match self {
+            Self::TooManyAttempts(s) => body["retry_after"] = json!(s),
+            Self::LoginFailedRemaining(n) => body["remaining_attempts"] = json!(n),
+            _ => {}
         }
         (status, Json(body)).into_response()
     }

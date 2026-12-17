@@ -20,18 +20,13 @@ fn setup_unlock_encrypt_recover() {
     let recovery = acc.recovery_key();
     let auth_setup = acc.auth_key();
     let vault = acc.into_vault();
-    let blob = vault
-        .encrypt_item(ID, r#"{"name":"Gmail","password":"abc"}"#)
-        .unwrap();
+    let blob = vault.encrypt_item(ID, r#"{"name":"Gmail","password":"abc"}"#).unwrap();
 
     // Login ulang menghasilkan Auth Key yang sama dan membuka vault.
     let login = LoginSession::derive("master-password-uji", &salt, M, T, P).unwrap();
     assert_eq!(login.auth_key(), auth_setup);
     let vault2 = login.open_vault(&wrapped_master).unwrap();
-    assert_eq!(
-        vault2.decrypt_item(ID, &blob).unwrap(),
-        r#"{"name":"Gmail","password":"abc"}"#
-    );
+    assert_eq!(vault2.decrypt_item(ID, &blob).unwrap(), r#"{"name":"Gmail","password":"abc"}"#);
 
     // Pemulihan.
     let vault3 = recover_vault(&recovery, &wrapped_recovery).unwrap();
