@@ -25,6 +25,8 @@ pub const AAD_VK_MASTER: &[u8] = b"zp1/vk/master";
 pub const AAD_VK_RECOVERY: &[u8] = b"zp1/vk/recovery";
 /// Label HKDF untuk kunci pembungkus dari Recovery Key.
 pub const INFO_RECOVERY_WRAP: &[u8] = b"zp1/recovery-wrap";
+/// Label HKDF untuk bukti kepemilikan Recovery Key yang dikirim ke server.
+pub const INFO_RECOVERY_AUTH: &[u8] = b"zp1/recovery-auth";
 
 const RECOVERY_CHECKSUM_LEN: usize = 2;
 const RECOVERY_GROUP: usize = 5;
@@ -118,6 +120,12 @@ impl RecoveryKey {
     /// Kunci pembungkus yang diturunkan dari Recovery Key.
     fn wrap_key(&self) -> Result<Key32> {
         kdf::hkdf_expand(&self.0, INFO_RECOVERY_WRAP)
+    }
+
+    /// Recovery Auth Key: bukti ke server bahwa pengguna memegang Recovery Key,
+    /// tanpa membuka rahasianya (server menyimpan hash-nya, sama seperti Auth Key).
+    pub fn auth_key(&self) -> Result<Key32> {
+        kdf::hkdf_expand(&self.0, INFO_RECOVERY_AUTH)
     }
 }
 

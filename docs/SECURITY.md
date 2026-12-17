@@ -26,6 +26,7 @@ Server (dan siapa pun yang mencuri file database atau Optiplex) **tidak bisa** m
 | Orang di jaringan yang sama (Wi-Fi kafe, LAN) | Menyadap lalu lintas | Tidak bisa: server tidak terbuka ke LAN, hanya lewat Tailscale (WireGuard) + HTTPS. |
 | Orang di internet | Memindai port | Tidak ada port terbuka. Server hanya di `127.0.0.1`. |
 | Perangkat lain di tailnet yang disusupi | Mengakses halaman login | Dihadang master password, rate limit, dan TOTP opsional. |
+| Orang di tailnet yang lebih dulu membuka ZeroPass baru | "Merebut" setup pertama | Ditolak: setup wajib token sekali pakai dari `setup-token.txt` di Optiplex. |
 | Penyerang yang mengambil alih repo GitHub | Mengunggah rilis palsu | Ditolak: tanda tangan tidak cocok dengan kunci publik yang tertanam di exe. |
 | Penyerang "rekam sekarang, dekripsi nanti" dengan komputer kuantum | Menyimpan lalu lintas jaringan | Data vault memakai kripto simetris 256-bit (tahan kuantum). Lihat [CRYPTO.md](CRYPTO.md#post-quantum). |
 

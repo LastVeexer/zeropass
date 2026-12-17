@@ -1,0 +1,84 @@
+//! Error API: setiap kegagalan menjadi JSON `{ "error": "<kode>", "message": "..." }`.
+//!
+//! Pesan sengaja umum (misalnya "login gagal") agar tidak membocorkan
+//! informasi ke penyerang. Detail teknis hanya masuk log server.
+
+use axum::Json;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use serde_json::json;
+
+/// Error yang dikembalikan handler.
+#[derive(Debug, thiserror::Error)]
+pub enum ApiError {
+    /// Input tidak valid.
+    #[error("{0}")]
+    BadRequest(&'static str),
+    /// Belum login / sesi habis.
+    #[error("perlu login")]
+    Unauthorized,
+    /// Login gagal (password/kode salah).
+    #[error("login gagal")]
+    LoginFailed,
+    /// Butuh kode TOTP.
+    #[error("kode 2FA diperlukan")]
+    TotpRequired,
+    /// Ditolak (misalnya Host/Origin tidak cocok).
+    #[error("{0}")]
+    Forbidden(&'static str),
+    /// Data tidak ditemukan.
+    #[error("tidak ditemukan")]
+    NotFound,
+    /// Konflik (revisi berbeda, akun sudah ada).
+    #[error("{0}")]
+    Conflict(&'static str),
+    /// Terlalu banyak percobaan.
+    #[error("terlalu banyak percobaan, coba lagi dalam {0} detik")]
+    TooManyAttempts(i64),
+    /// Payload terlalu besar.
+    #[error("data terlalu besar")]
+    TooLarge,
+    /// Kesalahan internal (detail di log).
+    #[error("kesalahan internal")]
+    Internal(String),
+}
+
+impl ApiError {
+    fn code(&self) -> (StatusCode, &'static str) {
+        match self {
+            Self::BadRequest(_) => (StatusCode::BAD_REQUEST, "bad_request"),
+            Self::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized"),
+            Self::LoginFailed => (StatusCode::UNAUTHORIZED, "login_failed"),
+            Self::TotpRequired => (StatusCode::UNAUTHORIZED, "totp_required"),
+            Self::Forbidden(_) => (StatusCode::FORBIDDEN, "forbidden"),
+            Self::NotFound => (StatusCode::NOT_FOUND, "not_found"),
+            Self::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
+            Self::TooManyAttempts(_) => (StatusCode::TOO_MANY_REQUESTS, "too_many_attempts"),
+            Self::TooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "too_large"),
+            Self::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "internal"),
+        }
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let (status, code) = self.code();
+        if let Self::Internal(detail) = &self {
+            tracing::error!(%detail, "internal error");
+        }
+        let mut body = json!({ "error": code, "message": self.to_string() });
+        if let Self::TooManyAttempts(s) = self {
+            body["retry_after"] = json!(s);
+        }
+        (status, Json(body)).into_response()
+    }
+}
+
+impl From<rusqlite::Error> for ApiError {
+    fn from(e: rusqlite::Error) -> Self {
+        Self::Internal(format!("db: {e}"))
+    }
+}
+
+/// Alias hasil handler.
+pub type ApiResult<T> = Result<T, ApiError>;

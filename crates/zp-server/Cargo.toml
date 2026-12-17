@@ -1,0 +1,40 @@
+[package]
+name = "zp-server"
+version.workspace = true
+publish.workspace = true
+edition.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+argon2 = { version = "0.6.0", features = ["password-hash", "getrandom"] }
+axum = "0.8.9"
+base64 = "0.23.1"
+data-encoding = "2.11.1"
+hmac = "0.13.0"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha1 = "0.11.0"
+sha2 = "0.11.3"
+subtle = "2.6.1"
+thiserror = "2.0.21"
+tokio = { version = "1.54.2", features = ["full"] }
+toml = "1.2.3"
+tracing = "0.1.45"
+tracing-subscriber = "0.3.24"
+zp-crypto = { version = "0.1.0", path = "../zp-crypto" }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+base64 = "0.23.1"
+data-encoding = "2.11.1"
+http-body-util = "0.1.5"
+serde_json = "1.0.157"
+tower = { version = "0.5.3", features = ["util"] }
+
+[[bin]]
+name = "zeropass"
+path = "src/main.rs"

@@ -69,6 +69,17 @@ impl NewAccount {
     pub fn recovery_key(&self) -> String {
         self.inner.recovery_key.to_display().to_string()
     }
+    /// Recovery Auth Key untuk server.
+    #[wasm_bindgen(getter, js_name = recoveryAuthKey)]
+    pub fn recovery_auth_key(&self) -> Result<Vec<u8>, JsError> {
+        Ok(self
+            .inner
+            .recovery_key
+            .auth_key()
+            .map_err(js_err)?
+            .expose()
+            .to_vec())
+    }
     /// Mengubah hasil setup menjadi vault yang terbuka.
     #[wasm_bindgen(js_name = intoVault)]
     pub fn into_vault(self) -> Vault {
@@ -120,6 +131,13 @@ impl LoginSession {
     }
 }
 
+/// Recovery Auth Key dari Recovery Key yang diketik (dikirim ke `/api/recovery`).
+#[wasm_bindgen(js_name = recoveryAuthKey)]
+pub fn recovery_auth_key(recovery_key: &str) -> Result<Vec<u8>, JsError> {
+    let rk = RecoveryKey::parse(recovery_key).map_err(js_err)?;
+    Ok(rk.auth_key().map_err(js_err)?.expose().to_vec())
+}
+
 /// Membuka vault dengan Recovery Key.
 #[wasm_bindgen(js_name = recoverVault)]
 pub fn recover_vault(recovery_key: &str, vk_wrapped_recovery: &[u8]) -> Result<Vault, JsError> {
@@ -167,6 +185,7 @@ impl PasswordChange {
 #[wasm_bindgen]
 pub struct RecoveryRotation {
     display: String,
+    auth: Vec<u8>,
     wrapped: Vec<u8>,
 }
 
@@ -176,6 +195,11 @@ impl RecoveryRotation {
     #[wasm_bindgen(getter, js_name = recoveryKey)]
     pub fn recovery_key(&self) -> String {
         self.display.clone()
+    }
+    /// Recovery Auth Key baru untuk server.
+    #[wasm_bindgen(getter, js_name = recoveryAuthKey)]
+    pub fn recovery_auth_key(&self) -> Vec<u8> {
+        self.auth.clone()
     }
     /// Bungkus baru untuk dikirim ke server.
     #[wasm_bindgen(getter, js_name = vkWrappedRecovery)]
@@ -222,6 +246,7 @@ impl Vault {
         let (rk, wrapped) = keys::rotate_recovery_key(&self.key).map_err(js_err)?;
         Ok(RecoveryRotation {
             display: rk.to_display().to_string(),
+            auth: rk.auth_key().map_err(js_err)?.expose().to_vec(),
             wrapped,
         })
     }

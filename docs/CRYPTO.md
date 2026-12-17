@@ -35,6 +35,7 @@ salt (16 byte) ──┴─► Argon2id ─► Master Key (32 byte, tidak pernah
                      XChaCha20-Poly1305 setiap entri vault
 
 Recovery Key (32 byte acak, ditampilkan sekali) ─► HKDF info="zp1/recovery-wrap" ─► membungkus Vault Key (salinan kedua)
+                                                 └─► HKDF info="zp1/recovery-auth" ─► Recovery Auth Key (server simpan Argon2id-nya)
 ```
 
 **Kenapa ada Vault Key terpisah?** Supaya ganti master password cukup membungkus ulang satu kunci, bukan mengenkripsi ulang seluruh vault. Recovery Key juga cukup membungkus kunci yang sama.
@@ -94,7 +95,7 @@ Isi entri sebelum dienkripsi adalah JSON: `{ "type": "login", "name", "username"
 
 **Ganti master password:** turunkan Master Key baru, bungkus ulang Vault Key, kirim Auth Key lama + baru. Semua sesi lain dicabut.
 
-**Pemulihan:** Recovery Key membuka Vault Key, lalu pengguna menetapkan master password baru.
+**Pemulihan:** `GET /api/recovery` memberi Vault Key terbungkus Recovery Key (aman dibuka publik). Browser membukanya dengan Recovery Key, menetapkan master password baru, lalu mengirim Recovery Auth Key sebagai bukti ke `POST /api/recovery`. Server mencabut semua sesi dan mematikan 2FA.
 
 ## Post-quantum
 

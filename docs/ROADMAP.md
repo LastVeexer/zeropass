@@ -45,14 +45,15 @@ Target: **v1.0.0 siap pakai sehari-hari**, langsung tanpa tahap beta publik. Kar
 **Selesai jika:** semua test lulus di native dan WASM, cakupan test modul kripto ≥ 95%.
 
 ### M2 · Server
-- [ ] Skema SQLite + migrasi otomatis bernomor
-- [ ] Endpoint setup, prelogin, login, logout, vault, item CRUD, ganti master password
-- [ ] Sesi cookie `HttpOnly; Secure; SameSite=Strict`, timeout idle dan absolut
-- [ ] Rate limit dan penguncian bertahap pada login gagal
-- [ ] TOTP (2FA) opsional
-- [ ] Header keamanan (CSP ketat, HSTS, `frame-ancestors 'none'`), validasi header `Host`
-- [ ] Log audit (login, gagal login, perubahan akun, update) tanpa data rahasia
-- [ ] Test integrasi untuk setiap endpoint
+- [x] Skema SQLite + migrasi otomatis bernomor (backup otomatis sebelum migrasi)
+- [x] Endpoint setup (dengan token sekali pakai), prelogin, login, logout, vault, item CRUD, ganti master password, pemulihan
+- [x] Sesi cookie `__Host-` `HttpOnly; Secure; SameSite=Strict`, timeout idle dan absolut
+- [x] Rate limit dan penguncian bertahap pada login gagal (5 gratis, lalu 30 dtk berlipat sampai 1 jam)
+- [x] TOTP (2FA) opsional, anti-replay, lulus vektor RFC 6238
+- [x] Header keamanan (CSP ketat, HSTS, `frame-ancestors 'none'`), validasi `Host`/`X-Forwarded-Host`, cek `Origin`
+- [x] Log audit (login, gagal login, perubahan akun) tanpa data rahasia
+- [x] Test integrasi untuk setiap endpoint (13 skenario)
+- [ ] Verifikasi perilaku header `Host` dari `tailscale serve` di Optiplex (M4)
 
 **Selesai jika:** test integrasi lulus, server hanya mendengarkan di `127.0.0.1`.
 

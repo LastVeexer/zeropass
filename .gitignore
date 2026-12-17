@@ -11,3 +11,5 @@ node_modules/
 *.zpkey
 .zeropass-release/
 *.bundle
+/zeropass-dev-data
+/config-dev.toml

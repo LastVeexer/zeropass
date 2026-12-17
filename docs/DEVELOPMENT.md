@@ -26,6 +26,12 @@ cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
 cargo deny check            # butuh: cargo install cargo-deny
 
+# Server (dev): buat config-dev.toml berisi
+#   listen = "127.0.0.1:8743"
+#   data_dir = "zeropass-dev-data"
+cargo run -p zp-server --bin zeropass -- --config config-dev.toml
+# Token setup muncul di log dan di zeropass-dev-data/setup-token.txt
+
 # UI
 cd web
 npm install

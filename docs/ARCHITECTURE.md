@@ -51,20 +51,25 @@ Semua endpoint di bawah `/api`, JSON, wajib cookie sesi kecuali yang ditandai *p
 | Metode | Path | Fungsi |
 |--------|------|--------|
 | GET | `/api/health` | *publik*, status dan versi |
-| GET | `/api/status` | *publik*, apakah sudah setup |
-| POST | `/api/setup` | *publik, hanya sekali*: buat akun |
+| GET | `/api/status` | *publik*: sudah setup?, perlu token setup? |
+| POST | `/api/setup` | *publik, hanya sekali*: buat akun (wajib token dari `setup-token.txt`), langsung login |
 | GET | `/api/prelogin` | *publik*: salt + parameter KDF |
-| POST | `/api/login` | *publik*: Auth Key (+ TOTP) → cookie sesi |
+| POST | `/api/login` | *publik*: Auth Key (+ `totp_code`) → cookie sesi |
 | POST | `/api/logout` | cabut sesi |
-| GET | `/api/vault` | Vault Key terbungkus + semua entri |
-| PUT | `/api/items/{id}` | buat/ubah entri; wajib `revision` (optimistic locking) |
-| DELETE | `/api/items/{id}` | pindah ke tempat sampah |
+| GET | `/api/recovery` | *publik*: Vault Key terbungkus Recovery Key |
+| POST | `/api/recovery` | *publik*: Recovery Auth Key + master password baru; cabut semua sesi, matikan 2FA |
+| GET | `/api/vault` | Vault Key terbungkus + semua entri (termasuk tempat sampah) |
+| PUT | `/api/items/{id}` | buat/ubah entri; wajib `revision` (0 untuk baru), 409 jika basi |
+| DELETE | `/api/items/{id}` | pindah ke tempat sampah; `?permanent=true` hapus permanen |
 | POST | `/api/items/{id}/restore` | pulihkan dari tempat sampah |
-| POST | `/api/account/password` | ganti master password |
-| POST | `/api/account/recovery` | pulihkan dengan Recovery Key |
-| POST | `/api/account/totp` | aktif/nonaktifkan 2FA |
+| GET | `/api/account` | status 2FA, parameter KDF, tanggal |
+| POST | `/api/account/password` | ganti master password (re-auth); sesi lain dicabut |
+| POST | `/api/account/recovery-key` | Recovery Key baru (re-auth) |
+| POST | `/api/account/totp/setup` · `/enable` · `/disable` | kelola 2FA TOTP |
 | GET | `/api/sessions` / DELETE `/api/sessions/{id}` | kelola sesi aktif |
-| GET | `/api/audit` | log audit |
+| GET | `/api/audit?limit=` | log audit |
+
+Semua data biner (salt, kunci, blob) dikirim sebagai Base64 di JSON. Error selalu berbentuk `{ "error": "<kode>", "message": "..." }` dengan kode: `bad_request`, `unauthorized`, `login_failed`, `totp_required`, `forbidden`, `not_found`, `conflict`, `too_many_attempts` (+ `retry_after` detik), `too_large`, `internal`.
 | GET | `/api/update/check` | cek rilis baru di GitHub |
 | POST | `/api/update/apply` | wajib Auth Key ulang; jalankan updater |
 
@@ -76,9 +81,11 @@ account(
   kdf_params TEXT NOT NULL,                  -- JSON {alg, m, t, p, ver}
   salt BLOB NOT NULL,
   auth_hash TEXT NOT NULL,                   -- Argon2id(Auth Key), format PHC
+  recovery_auth_hash TEXT NOT NULL,          -- Argon2id(Recovery Auth Key)
   vk_wrapped_master BLOB NOT NULL,
   vk_wrapped_recovery BLOB NOT NULL,
   totp_secret_enc BLOB,                      -- null jika 2FA mati
+  totp_pending_enc BLOB, totp_last_step,     -- setup 2FA & anti-replay
   created_at, updated_at
 )
 items(
@@ -95,7 +102,7 @@ settings(key TEXT PRIMARY KEY, value TEXT)
 _migrations(version INTEGER PRIMARY KEY, applied_at)
 ```
 
-`totp_secret_enc` dienkripsi dengan kunci server acak di `C:\ProgramData\ZeroPass\server.key` (dilindungi ACL Windows dan DPAPI). Ini bukan rahasia vault; fungsinya hanya mencegah TOTP terbaca dari salinan database saja.
+Skema lengkap: `crates/zp-server/migrations/0001_init.sql`. `totp_secret_enc` dienkripsi dengan kunci server acak di `C:\ProgramData\ZeroPass\server.key` (dilindungi ACL Windows; perlindungan DPAPI ditambahkan di M4). Ini bukan rahasia vault; fungsinya hanya mencegah TOTP terbaca dari salinan database saja.
 
 ## Konfigurasi
 
@@ -107,6 +114,8 @@ allowed_hosts = ["optiplex.nama-tailnet.ts.net"]
 data_dir = "C:\\ProgramData\\ZeroPass"
 session_idle_minutes = 30
 session_absolute_hours = 12
+require_setup_token = true
+trash_retention_days = 30
 
 [update]
 repo = "pemilik/zeropass"
