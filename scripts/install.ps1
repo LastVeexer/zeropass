@@ -142,11 +142,11 @@ Step "Akun Windows khusus '$ServiceUser'"
 $user = Get-LocalUser -Name $ServiceUser -ErrorAction SilentlyContinue
 if (-not $user) {
     # Password acak panjang yang tidak disimpan: Task Scheduler memakai S4U (tanpa password).
-    $bytes = New-Object byte[] 48
+    $bytes = New-Object byte[] 32
     [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
     $pw = ConvertTo-SecureString ([Convert]::ToBase64String($bytes) + 'aA1!') -AsPlainText -Force
     $user = New-LocalUser -Name $ServiceUser -Password $pw -PasswordNeverExpires -UserMayNotChangePassword `
-        -AccountNeverExpires -Description 'ZeroPass server (dibuat install.ps1). Jangan dihapus.'
+        -AccountNeverExpires -Description 'ZeroPass server. Jangan dihapus.'
     Ok 'Akun dibuat'
 } else {
     Ok 'Akun sudah ada'
