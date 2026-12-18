@@ -21,7 +21,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
-$Root = Split-Path -Parent $PSScriptRoot
+$ScriptDir = $PSScriptRoot
+if (-not $ScriptDir) { $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path }
+$Root = Split-Path -Parent $ScriptDir
 Set-Location $Root
 
 function Run([string]$what, [scriptblock]$cmd) {
@@ -78,7 +80,7 @@ $out = Join-Path $Root "dist\ZeroPass-$version"
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 Copy-Item $exe $out
-foreach ($s in @('install.ps1', 'restore.ps1', 'uninstall.ps1')) { Copy-Item (Join-Path $PSScriptRoot $s) $out }
+foreach ($s in @('install.ps1', 'restore.ps1', 'uninstall.ps1')) { Copy-Item (Join-Path $ScriptDir $s) $out }
 
 $sums = Get-ChildItem $out -File | Sort-Object Name | ForEach-Object {
     '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name

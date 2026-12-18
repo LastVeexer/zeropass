@@ -22,7 +22,7 @@
 [CmdletBinding()]
 param(
     # Lokasi zeropass.exe yang akan dipasang (default: di sebelah skrip ini).
-    [string]$ExePath = (Join-Path $PSScriptRoot 'zeropass.exe'),
+    [string]$ExePath = '',
     # Nama host tailnet, mis. optiplex.tail1234.ts.net. Kosong = dideteksi otomatis.
     [string]$TailnetHost = '',
     [int]$Port = 8743
@@ -30,6 +30,12 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
+
+# Folder skrip ini. Di Windows PowerShell 5.1, $PSScriptRoot bisa kosong
+# di dalam param(), jadi path default dihitung di sini.
+$ScriptDir = $PSScriptRoot
+if (-not $ScriptDir) { $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path }
+if (-not $ExePath) { $ExePath = Join-Path $ScriptDir 'zeropass.exe' }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $InstallDir  = Join-Path $env:ProgramFiles 'ZeroPass'
@@ -165,7 +171,7 @@ if (Test-Path $target) {
 }
 if ((Resolve-Path $ExePath).Path -ne $target) { Copy-Item $ExePath $target -Force }
 foreach ($s in @('restore.ps1', 'uninstall.ps1')) {
-    $src = Join-Path $PSScriptRoot $s
+    $src = Join-Path $ScriptDir $s
     if (Test-Path $src) { Copy-Item $src (Join-Path $InstallDir $s) -Force }
 }
 Ok "Terpasang di $InstallDir"
