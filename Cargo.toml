@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/zp-crypto", "crates/zp-crypto-wasm", "crates/zp-server", "crates/zp-release", "crates/zp-updater"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 publish = false
 edition = "2024"
 repository = "https://github.com/LastVeexer/zeropass"

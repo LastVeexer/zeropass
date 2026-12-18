@@ -2705,7 +2705,7 @@ dependencies = [
 
 [[package]]
 name = "zp-crypto"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -2727,7 +2727,7 @@ dependencies = [
 
 [[package]]
 name = "zp-crypto-wasm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "getrandom 0.4.4",
  "wasm-bindgen",
@@ -2737,7 +2737,7 @@ dependencies = [
 
 [[package]]
 name = "zp-release"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64",
  "ed25519-dalek",
@@ -2753,7 +2753,7 @@ dependencies = [
 
 [[package]]
 name = "zp-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "argon2",
  "axum",
@@ -2783,7 +2783,7 @@ dependencies = [
 
 [[package]]
 name = "zp-updater"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde_json",
  "zip",
