@@ -139,17 +139,24 @@ if ($proc) {
 
 # ---------------------------------------------------------------------------
 Step "Akun Windows khusus '$ServiceUser'"
+# Password acak baru setiap kali install dijalankan. Password hanya disimpan oleh
+# Task Scheduler (terenkripsi oleh Windows/LSA); tidak ada yang perlu mengingatnya.
+# Catatan: mode S4U (tanpa password) ditolak Windows ("Access is denied") bila
+# admin mendaftarkan task untuk akun lain, jadi task memakai mode Password.
+$bytes = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+$plainPw = [Convert]::ToBase64String($bytes) + 'aA1!'
+[Array]::Clear($bytes, 0, $bytes.Length)
+$pw = ConvertTo-SecureString $plainPw -AsPlainText -Force
 $user = Get-LocalUser -Name $ServiceUser -ErrorAction SilentlyContinue
 if (-not $user) {
-    # Password acak panjang yang tidak disimpan: Task Scheduler memakai S4U (tanpa password).
-    $bytes = New-Object byte[] 32
-    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-    $pw = ConvertTo-SecureString ([Convert]::ToBase64String($bytes) + 'aA1!') -AsPlainText -Force
     $user = New-LocalUser -Name $ServiceUser -Password $pw -PasswordNeverExpires -UserMayNotChangePassword `
         -AccountNeverExpires -Description 'ZeroPass server. Jangan dihapus.'
     Ok 'Akun dibuat'
 } else {
-    Ok 'Akun sudah ada'
+    Set-LocalUser -Name $ServiceUser -Password $pw -PasswordNeverExpires $true
+    Enable-LocalUser -Name $ServiceUser
+    Ok 'Akun sudah ada (password acak diperbarui)'
 }
 $sid = $user.SID.Value
 # Sembunyikan dari layar login dan larang login interaktif/RDP; izinkan "log on as batch job" untuk task.
@@ -213,12 +220,19 @@ Step 'Task Scheduler'
 $action = New-ScheduledTaskAction -Execute $target -Argument "--config `"$ConfigPath`"" -WorkingDirectory $DataDir
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $trigger.Delay = 'PT30S'   # beri waktu Tailscale dan jaringan siap
-$principal = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\$ServiceUser" -LogonType S4U -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
     -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) `
     -MultipleInstances IgnoreNew
-Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings `
-    -Description "ZeroPass $version password manager (127.0.0.1:$Port)" -Force | Out-Null
+try {
+    Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings `
+        -User "$env:COMPUTERNAME\$ServiceUser" -Password $plainPw -RunLevel Limited `
+        -Description "ZeroPass $version password manager (127.0.0.1:$Port)" -Force | Out-Null
+} catch {
+    Fail ("Gagal mendaftarkan task: $($_.Exception.Message) " +
+        "Jika kebijakan 'Network access: Do not allow storage of passwords and credentials' aktif, matikan dulu.")
+} finally {
+    $plainPw = $null
+}
 Start-ScheduledTask -TaskName $TaskName
 Ok "Task '$TaskName' terdaftar dan dijalankan"
 

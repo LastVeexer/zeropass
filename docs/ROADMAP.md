@@ -79,7 +79,7 @@ Mengikuti [design/DESIGN.md](design/DESIGN.md). Keputusan dari desain: master pa
 ### M4 · Operasional Windows
 - [x] UI di-embed ke dalam `zeropass.exe` (satu file, `rust-embed`)
 - [x] `build.ps1` (laptop): build UI + exe release, paket `dist\ZeroPass-<versi>\` dengan SHA-256
-- [x] `install.ps1`: folder + izin, akun lokal khusus (S4U, tanpa login interaktif), Task Scheduler, `tailscale serve`, cek Host/Origin
+- [x] `install.ps1`: folder + izin, akun lokal khusus (password acak di Task Scheduler, tanpa login interaktif), Task Scheduler, `tailscale serve`, cek Host/Origin
 - [x] Backup otomatis harian di dalam exe (terverifikasi, simpan 30 hari, 7 terbaru selalu ada), tombol "Backup sekarang" + daftar di UI
 - [x] `restore.ps1` + `zeropass.exe restore` (backup pre-restore otomatis, tolak jika server jalan)
 - [x] `uninstall.ps1` (data tetap disimpan kecuali `-RemoveData`)

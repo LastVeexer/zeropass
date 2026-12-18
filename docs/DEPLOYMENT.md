@@ -43,7 +43,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 Yang dilakukan `install.ps1` (aman dijalankan ulang untuk upgrade):
 
 1. Memeriksa Tailscale dan membaca nama host tailnet Optiplex (mis. `optiplex.tail1234.ts.net`).
-2. Membuat akun Windows lokal **`zeropass`**: bukan admin, disembunyikan dari layar login, dilarang login interaktif/RDP, hanya boleh berjalan sebagai *batch job*. Password-nya acak dan tidak disimpan di mana pun (task memakai mode S4U: "jalan walau tidak login, tanpa menyimpan password").
+2. Membuat akun Windows lokal **`zeropass`**: bukan admin, disembunyikan dari layar login, dilarang login interaktif/RDP, hanya boleh berjalan sebagai *batch job*. Password-nya acak (dibuat ulang setiap `install.ps1` dijalankan) dan hanya disimpan oleh Task Scheduler, terenkripsi oleh Windows. Mode S4U (tanpa password) tidak bisa dipakai karena Windows menolak ("Access is denied") bila admin mendaftarkan task S4U untuk akun lain.
 3. Menyalin `zeropass.exe` ke `C:\Program Files\ZeroPass\` (versi lama disimpan di `previous\`).
 4. Membuat `C:\ProgramData\ZeroPass\` dengan izin hanya untuk Administrators, SYSTEM, dan akun `zeropass`.
 5. Membuat `config.toml` jika belum ada (tidak menimpa config yang sudah ada).
