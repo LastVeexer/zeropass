@@ -130,8 +130,10 @@ mod tests {
         backup_to(&conn, &dir.join("copy.db"))?;
         let copy = Connection::open(dir.join("copy.db"))?;
         assert_eq!(current_version(&copy)?, latest_version());
+        // Windows tidak bisa menghapus file yang masih dibuka: tutup semua koneksi dulu.
+        drop(copy);
         drop(conn);
-        std::fs::remove_dir_all(&dir)?;
+        crate::util::retry_io(|| std::fs::remove_dir_all(&dir))?;
         Ok(())
     }
 }

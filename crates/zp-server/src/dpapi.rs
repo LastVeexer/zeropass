@@ -123,7 +123,7 @@ pub fn write_secret_file(path: &std::path::Path, plain: &[u8]) -> std::io::Resul
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
     }
-    std::fs::rename(&tmp, path)
+    crate::util::retry_io(|| std::fs::rename(&tmp, path))
 }
 
 /// Membaca file rahasia yang ditulis [`write_secret_file`].
@@ -145,6 +145,6 @@ mod tests {
         if is_protected() {
             assert_ne!(std::fs::read(&p)?, b"rahasia");
         }
-        std::fs::remove_dir_all(&dir)
+        crate::util::retry_io(|| std::fs::remove_dir_all(&dir))
     }
 }

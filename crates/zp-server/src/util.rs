@@ -84,6 +84,26 @@ pub fn parse_utc_stamp(s: &str) -> Option<i64> {
     Some((days * 86_400 + hh * 3600 + mm * 60 + ss) * 1000)
 }
 
+/// Menjalankan operasi file dan mengulanginya sebentar bila Windows melaporkan
+/// file sedang dipakai (error 32/33) atau akses ditolak sementara (error 5).
+/// Ini biasa terjadi sesaat setelah file ditulis, misalnya karena antivirus
+/// (Windows Defender) atau indexer sedang membacanya.
+pub fn retry_io<T>(mut op: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    const ATTEMPTS: u32 = 20;
+    let mut attempt = 1;
+    loop {
+        match op() {
+            Err(e)
+                if attempt < ATTEMPTS && matches!(e.raw_os_error(), Some(5 | 32 | 33)) && cfg!(windows) =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(50 * u64::from(attempt.min(4))));
+                attempt += 1;
+            }
+            other => return other,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -50,7 +50,7 @@ pub fn create(conn: &Connection, dir: &Path, kind: &str, now_ms: i64) -> rusqlit
         let _ = std::fs::remove_file(&partial);
         return Err(e);
     }
-    std::fs::rename(&partial, &final_path).map_err(io)?;
+    crate::util::retry_io(|| std::fs::rename(&partial, &final_path)).map_err(io)?;
     let size = std::fs::metadata(&final_path).map_err(io)?.len();
     Ok(BackupInfo { name, kind: kind.to_string(), size, created_at: now_ms })
 }
@@ -108,7 +108,8 @@ pub fn prune(dir: &Path, now_ms: i64, retention_days: i64) -> usize {
     let cutoff = now_ms - retention_days * 86_400_000;
     let mut removed = 0;
     for b in list(dir).into_iter().skip(KEEP_MIN) {
-        if b.created_at < cutoff && std::fs::remove_file(dir.join(&b.name)).is_ok() {
+        let path = dir.join(&b.name);
+        if b.created_at < cutoff && crate::util::retry_io(|| std::fs::remove_file(&path)).is_ok() {
             removed += 1;
         }
     }
@@ -139,6 +140,9 @@ pub fn restore(
     now_ms: i64,
 ) -> rusqlite::Result<Option<BackupInfo>> {
     verify(file)?;
+    // Catatan Windows: semua koneksi ke `db_path` harus sudah ditutup sebelum
+    // file diganti. Koneksi di bawah ditutup eksplisit; `zeropass.exe restore`
+    // menolak berjalan selama server masih aktif.
     let pre = if db_path.exists() {
         let conn = crate::db::open(db_path, backup_dir)?;
         let b = create(&conn, backup_dir, "pre-restore", now_ms)?;
@@ -154,14 +158,15 @@ pub fn restore(
     let shm = PathBuf::from(side.to_string_lossy().replace("-wal", "-shm"));
     for p in [&wal, &shm] {
         if p.exists() {
-            std::fs::remove_file(p).map_err(io)?;
+            crate::util::retry_io(|| std::fs::remove_file(p)).map_err(io)?;
         }
     }
     let tmp = db_path.with_extension("db.restoring");
-    std::fs::copy(file, &tmp).map_err(io)?;
-    std::fs::rename(&tmp, db_path).map_err(io)?;
+    crate::util::retry_io(|| std::fs::copy(file, &tmp)).map_err(io)?;
+    crate::util::retry_io(|| std::fs::rename(&tmp, db_path)).map_err(io)?;
     let conn = crate::db::open(db_path, backup_dir)?;
     let check: String = conn.query_row("PRAGMA quick_check", [], |r| r.get(0))?;
+    conn.close().map_err(|(_, e)| e)?;
     if check != "ok" {
         return Err(rusqlite::Error::InvalidQuery);
     }
@@ -214,7 +219,7 @@ mod tests {
         assert_eq!(list(&bdir).len(), KEEP_MIN);
         verify(&bdir.join(&list(&bdir)[0].name))?;
         drop(conn);
-        std::fs::remove_dir_all(&dir)?;
+        crate::util::retry_io(|| std::fs::remove_dir_all(&dir))?;
         Ok(())
     }
 
@@ -236,7 +241,7 @@ mod tests {
         let v: String =
             conn.query_row("SELECT value FROM settings WHERE key = 'penanda'", [], |r| r.get(0))?;
         assert_eq!(v, "lama");
-        drop(conn);
+        conn.close().map_err(|(_, e)| e)?;
         // Backup pre-restore masih berisi data "baru" (restore bisa dibatalkan).
         let pre_name =
             list(&bdir).into_iter().find(|b| b.kind == "pre-restore").ok_or("tidak ada pre-restore")?.name;
@@ -244,10 +249,12 @@ mod tests {
         let c = Connection::open(pre_file)?;
         let v: String = c.query_row("SELECT value FROM settings WHERE key = 'penanda'", [], |r| r.get(0))?;
         assert_eq!(v, "baru");
+        // Windows tidak bisa menghapus file yang masih dibuka.
+        drop(c);
         // File rusak ditolak tanpa menyentuh database.
         std::fs::write(dir.join("rusak.db"), b"x")?;
         assert!(restore(&db, &bdir, &dir.join("rusak.db"), 1_797_525_500_000).is_err());
-        std::fs::remove_dir_all(&dir)?;
+        crate::util::retry_io(|| std::fs::remove_dir_all(&dir))?;
         Ok(())
     }
 
@@ -257,7 +264,7 @@ mod tests {
         std::fs::create_dir_all(&dir)?;
         std::fs::write(dir.join("x.db"), b"bukan database")?;
         assert!(verify(&dir.join("x.db")).is_err());
-        std::fs::remove_dir_all(&dir)?;
+        crate::util::retry_io(|| std::fs::remove_dir_all(&dir))?;
         Ok(())
     }
 }
