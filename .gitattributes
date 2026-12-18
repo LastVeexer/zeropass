@@ -1,0 +1,12 @@
+# Simpan semua file teks dengan akhir baris LF, juga saat di-checkout di Windows.
+* text=auto eol=lf
+
+# Daftar kata EFF diverifikasi dengan hash SHA-256: jangan pernah diubah Git.
+crates/zp-crypto/data/*.txt -text
+
+# File biner
+*.woff2 binary
+*.png binary
+*.ico binary
+*.wasm binary
+*.db binary

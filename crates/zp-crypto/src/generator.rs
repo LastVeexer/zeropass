@@ -109,7 +109,8 @@ const EFF_WORDLIST: &str = include_str!("../data/eff_large_wordlist.txt");
 
 /// Daftar kata EFF (kolom kedua file).
 pub fn wordlist() -> impl Iterator<Item = &'static str> {
-    EFF_WORDLIST.lines().filter_map(|l| l.split('\t').nth(1))
+    // `lines()` juga membuang `\r` di akhir baris (aman untuk checkout CRLF).
+    EFF_WORDLIST.lines().filter_map(|l| l.split('\t').nth(1)).map(str::trim_end)
 }
 
 /// Pengaturan generator passphrase.
@@ -182,7 +183,9 @@ mod tests {
     #[test]
     fn wordlist_integrity() {
         use sha2::{Digest, Sha256};
-        let digest = Sha256::digest(EFF_WORDLIST.as_bytes());
+        // Abaikan CR agar hasil sama walau Git di Windows mengubah file ke CRLF.
+        let normalized: Vec<u8> = EFF_WORDLIST.bytes().filter(|&b| b != b'\r').collect();
+        let digest = Sha256::digest(&normalized);
         let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
         assert_eq!(hex, "addd35536511597a02fa0a9ff1e5284677b8883b83e986e43f15a3db996b903e");
         assert_eq!(wordlist().count(), 7776);
