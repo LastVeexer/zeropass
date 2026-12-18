@@ -187,8 +187,18 @@ Ok "Terpasang di $InstallDir"
 Step 'Folder data dan izin'
 New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
 # Hanya Administrators, SYSTEM, dan akun zeropass yang boleh membaca folder data.
-& icacls $DataDir /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' "*${sid}:(OI)(CI)M" /T /Q | Out-Null
+# 1) Administrators jadi pemilik semua isi folder (memperbaiki file yang ACL-nya
+#    rusak/kosong dari instalasi sebelumnya; butuh hak restore, dimiliki admin).
+& icacls $DataDir /setowner '*S-1-5-32-544' /T /C /Q | Out-Null
+if ($LASTEXITCODE -ne 0) { Fail "icacls /setowner gagal ($LASTEXITCODE)" }
+# 2) ACL folder induk saja (tanpa /T): izin turunan (OI)(CI) berlaku untuk isinya.
+& icacls $DataDir /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' "*${sid}:(OI)(CI)M" /Q | Out-Null
 if ($LASTEXITCODE -ne 0) { Fail "icacls gagal ($LASTEXITCODE)" }
+# 3) Semua file/folder di dalamnya: buang ACL eksplisit, pakai warisan dari induk.
+if (Get-ChildItem -LiteralPath $DataDir -Force) {
+    & icacls (Join-Path $DataDir '*') /reset /T /C /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { Fail "icacls /reset gagal ($LASTEXITCODE)" }
+}
 Ok "$DataDir (Administrators, SYSTEM, $ServiceUser)"
 
 if (-not (Test-Path $ConfigPath)) {
