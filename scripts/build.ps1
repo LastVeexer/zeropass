@@ -30,6 +30,31 @@ function Run([string]$what, [scriptblock]$cmd) {
     if ($LASTEXITCODE -ne 0) { Write-Host "GAGAL: $what" -ForegroundColor Red; exit 1 }
 }
 
+# --- Cek prasyarat (lihat docs/DEVELOPMENT.md) -----------------------------------
+$missing = @()
+foreach ($tool in @('cargo', 'rustup', 'node', 'npm', 'git')) {
+    if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { $missing += "Pasang '$tool' (lihat docs/DEVELOPMENT.md)" }
+}
+if (Get-Command rustup -ErrorAction SilentlyContinue) {
+    if (-not ((rustup target list --installed) -contains 'wasm32-unknown-unknown')) {
+        $missing += 'rustup target add wasm32-unknown-unknown'
+    }
+}
+$lock = Get-Content (Join-Path $Root 'Cargo.lock') -Raw
+$wbNeed = [regex]::Match($lock, 'name = "wasm-bindgen"\r?\nversion = "([^"]+)"').Groups[1].Value
+$wbHave = ''
+if (Get-Command wasm-bindgen -ErrorAction SilentlyContinue) { $wbHave = ((wasm-bindgen --version) -replace '^wasm-bindgen\s+', '').Trim() }
+if ($wbHave -ne $wbNeed) {
+    $now = if ($wbHave) { " (terpasang: $wbHave)" } else { '' }
+    $missing += "cargo install wasm-bindgen-cli --version $wbNeed --locked --force$now"
+}
+if ($missing.Count -gt 0) {
+    Write-Host 'Prasyarat belum lengkap. Jalankan dulu:' -ForegroundColor Yellow
+    $missing | ForEach-Object { Write-Host "    $_" -ForegroundColor Yellow }
+    exit 1
+}
+Write-Host "Prasyarat OK (wasm-bindgen $wbNeed)" -ForegroundColor Green
+
 if ((git status --porcelain) -and -not $SkipTests) {
     Write-Host 'Peringatan: ada perubahan yang belum di-commit.' -ForegroundColor Yellow
 }
