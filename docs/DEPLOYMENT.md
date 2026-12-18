@@ -111,9 +111,19 @@ Skrip menampilkan daftar backup, minta konfirmasi (ketik `PULIHKAN`), menghentik
 
 **Pindah ke komputer baru** (Optiplex rusak): pasang ZeroPass di komputer baru, salin file backup ke `C:\ProgramData\ZeroPass\backups\`, lalu jalankan `restore.ps1`. Karena `server.key` terikat ke komputer lama, 2FA login tidak bisa dipakai: di layar unlock pilih *Pakai Recovery Key*, lalu aktifkan 2FA lagi.
 
-## Upgrade manual (sampai M5 selesai)
+## Update
 
-Build paket baru di laptop, salin ke Optiplex, jalankan `install.ps1` lagi. Data dan config tidak disentuh; exe lama disimpan di `previous\`. Migrasi database berjalan otomatis (dengan backup pra-migrasi). Mulai M5, ini diganti tombol **Update** di aplikasi.
+Mulai versi 0.2.0 (M5), update dipasang lewat tombol **Update** di Pengaturan. Penjelasan lengkap: [UPDATE.md](UPDATE.md).
+
+Persiapan sekali saja setelah `install.ps1` versi M5:
+
+1. Di GitHub: Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token. Repository access: *Only select repositories* → `zeropass`. Permissions → Repository → **Contents: Read-only**. Pilih masa berlaku (mis. 1 tahun).
+2. Di ZeroPass: Pengaturan → Tentang → Token GitHub → **Isi token**. Token disimpan terenkripsi DPAPI di Optiplex.
+3. Klik **Cek sekarang**. Selanjutnya ZeroPass mengecek sendiri setiap 6 jam.
+
+`install.ps1` mendaftarkan task kedua, **ZeroPass Updater** (akun SYSTEM, tiap menit). Task ini langsung selesai jika tidak ada permintaan update, dan hanya memasang rilis yang tanda tangannya valid.
+
+Cadangan tanpa tombol: `update.ps1 -Release <folder>` dan `update.ps1 -Rollback` (lihat UPDATE.md). Menjalankan `install.ps1` dari paket baru juga tetap bisa: data dan config tidak disentuh; exe lama disimpan di `previous\`; migrasi database berjalan otomatis (dengan backup pra-migrasi).
 
 ## Uninstall
 
@@ -132,3 +142,6 @@ powershell -ExecutionPolicy Bypass -File "C:\Program Files\ZeroPass\uninstall.ps
 | `server.key rusak atau dibuat di komputer lain` | File `server.key` disalin dari komputer lain. Hapus file itu (server membuat yang baru). Jika 2FA login aktif, buka vault lewat **Recovery Key** (ini mematikan 2FA), lalu aktifkan 2FA lagi. Isi vault tidak terpengaruh. |
 | Login selalu gagal | Lihat Pengaturan → Log keamanan; tunggu jika terkena penguncian bertahap |
 | UI kosong: "UI ZeroPass tidak ada di build ini" | Exe dibangun tanpa `web\build`. Pakai `build.ps1`. |
+| Update: "token GitHub ditolak" / "rilis tidak ditemukan" | Token kedaluwarsa atau tidak punya izin *Contents: Read* untuk repo ini; buat token baru dan isi lagi di Pengaturan |
+| Update tertahan "Mengganti program dan restart" | Task Scheduler → `ZeroPass Updater` → History; log di `C:\ProgramData\ZeroPass\updater\updater.log`. Jalankan `install.ps1` lagi jika task tidak ada. |
+| Update gagal dan versi lama dipulihkan | Pesan ada di Pengaturan → Tentang dan di `updater.log`. Data aman (backup `pre-update-…` di folder backups). |

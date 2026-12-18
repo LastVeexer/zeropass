@@ -34,17 +34,19 @@
 	});
 
 	const AUTH = ['/setup', '/unlock', '/recover'];
+	// Halaman yang boleh dibuka saat vault terkunci (/updating: layar proses update).
+	const LOCKED_OK = ['/unlock', '/recover', '/updating'];
 	$effect(() => {
 		const path = page.url.pathname;
 		const phase = session.phase;
 		if (phase === 'setup' && path !== '/setup') goto('/setup', { replace: true });
-		else if (phase === 'locked' && !['/unlock', '/recover'].includes(path)) goto('/unlock', { replace: true });
+		else if (phase === 'locked' && !LOCKED_OK.includes(path)) goto('/unlock', { replace: true });
 		else if (phase === 'unlocked' && (AUTH.includes(path) || path === '/')) goto('/vault', { replace: true });
 	});
 
 	const ready = $derived(
 		(session.phase === 'setup' && page.url.pathname === '/setup') ||
-			(session.phase === 'locked' && ['/unlock', '/recover'].includes(page.url.pathname)) ||
+			(session.phase === 'locked' && LOCKED_OK.includes(page.url.pathname)) ||
 			(session.phase === 'unlocked' && !AUTH.includes(page.url.pathname) && page.url.pathname !== '/')
 	);
 </script>

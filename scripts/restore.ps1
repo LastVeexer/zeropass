@@ -55,6 +55,8 @@ $confirm = Read-Host "Ketik PULIHKAN untuk melanjutkan"
 if ($confirm -cne 'PULIHKAN') { Write-Host 'Dibatalkan.'; exit 0 }
 
 Write-Host "`n==> Menghentikan server"
+# Updater tidak boleh berjalan bersamaan dengan restore.
+Disable-ScheduledTask -TaskName 'ZeroPass Updater' -ErrorAction SilentlyContinue | Out-Null
 Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
 Get-Process -Name zeropass -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
 if (Get-Process -Name zeropass -ErrorAction SilentlyContinue) { Fail 'zeropass.exe masih berjalan.' }
@@ -65,6 +67,7 @@ $code = $LASTEXITCODE
 
 Write-Host '==> Menyalakan server lagi'
 Start-ScheduledTask -TaskName $TaskName
+Enable-ScheduledTask -TaskName 'ZeroPass Updater' -ErrorAction SilentlyContinue | Out-Null
 if ($code -ne 0) { Fail 'Restore gagal; database TIDAK diubah. Server dinyalakan lagi dengan data lama.' }
 
 $port = 8743

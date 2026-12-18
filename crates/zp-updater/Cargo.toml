@@ -1,0 +1,20 @@
+[package]
+name = "zp-updater"
+version.workspace = true
+publish.workspace = true
+edition.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "zeropass-updater.exe: memasang rilis bertanda tangan, health check, rollback otomatis."
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json = "1.0.157"
+zip = { version = "9.10.0", default-features = false, features = ["deflate"] }
+zp-release = { version = "0.1.0", path = "../zp-release" }
+
+[[bin]]
+name = "zeropass-updater"
+path = "src/main.rs"

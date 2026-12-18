@@ -132,3 +132,31 @@ export interface BackupList {
 	retention_days: number;
 	items: BackupInfo[];
 }
+
+export interface UpdateCheck {
+	checked_at: number | null;
+	latest_version: string | null;
+	released_at: string | null;
+	notes: string | null;
+	available: boolean;
+	blocked: string | null;
+	error: string | null;
+}
+
+export interface UpdateJob {
+	id: string;
+	state: 'running' | 'done' | 'failed' | 'rolled_back';
+	version: string;
+	message: string;
+	updated_at: number;
+}
+
+export interface UpdateSummary {
+	current: string;
+	repo: string;
+	key_id: string | null;
+	token_set: boolean;
+	check: UpdateCheck;
+	pending: boolean;
+	job: UpdateJob | null;
+}

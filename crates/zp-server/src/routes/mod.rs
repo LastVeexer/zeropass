@@ -3,6 +3,7 @@
 pub mod account;
 pub mod auth;
 pub mod backups;
+pub mod update;
 pub mod vault;
 
 use axum::extract::DefaultBodyLimit;
@@ -84,6 +85,10 @@ pub fn router(state: AppState) -> Router {
         .route("/sessions/{id}", delete(account::revoke_session))
         .route("/audit", get(account::audit_log))
         .route("/backups", get(backups::list).post(backups::create))
+        .route("/update", get(update::status))
+        .route("/update/check", post(update::check))
+        .route("/update/token", put(update::set_token).delete(update::delete_token))
+        .route("/update/apply", post(update::apply))
         .fallback(api_not_found);
 
     Router::new()

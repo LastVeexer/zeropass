@@ -28,6 +28,8 @@ Server (dan siapa pun yang mencuri file database atau Optiplex) **tidak bisa** m
 | Orang di internet | Memindai port | Tidak ada port terbuka. Server hanya di `127.0.0.1`. |
 | Perangkat lain di tailnet yang disusupi | Mengakses halaman login | Dihadang master password, rate limit, dan TOTP opsional. |
 | Orang di tailnet yang lebih dulu membuka ZeroPass baru | "Merebut" setup pertama | Ditolak: setup wajib token sekali pakai dari `setup-token.txt` di Optiplex. |
+| Pembobol akun GitHub | Mengunggah rilis palsu | Ditolak: rilis wajib tanda tangan Ed25519 **dan** ML-DSA-65 dari kunci yang hanya ada di laptop. Versi lama (downgrade) juga ditolak. |
+| Proses server yang disusupi | Meminta updater (SYSTEM) memasang sesuatu | Updater memverifikasi ulang dengan kuncinya sendiri, menolak symlink/junction, hanya membaca `config.toml` yang tidak bisa diubah akun `zeropass`, dan menulis status di folder yang tidak bisa ditulis server. Paling jauh: memasang rilis **asli** yang lebih baru. |
 | Penyerang yang mengambil alih repo GitHub | Mengunggah rilis palsu | Ditolak: tanda tangan tidak cocok dengan kunci publik yang tertanam di exe. |
 | Penyerang "rekam sekarang, dekripsi nanti" dengan komputer kuantum | Menyimpan lalu lintas jaringan | Data vault memakai kripto simetris 256-bit (tahan kuantum). Lihat [CRYPTO.md](CRYPTO.md#post-quantum). |
 

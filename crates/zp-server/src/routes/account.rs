@@ -34,7 +34,7 @@ pub fn open_totp_secret(state: &AppState, enc: &[u8]) -> ApiResult<Vec<u8>> {
 }
 
 /// Re-autentikasi dengan Auth Key saat ini (ikut dibatasi penguncian).
-fn reauth(conn: &Connection, now: i64, key: &[u8], info: &str) -> ApiResult<()> {
+pub(crate) fn reauth(conn: &Connection, now: i64, key: &[u8], info: &str) -> ApiResult<()> {
     auth::require_key_len(key)?;
     auth::check_lockout(conn, now)?;
     let hash: String = conn.query_row("SELECT auth_hash FROM account WHERE id = 1", [], |r| r.get(0))?;

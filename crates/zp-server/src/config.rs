@@ -26,6 +26,33 @@ pub struct Config {
     pub backup_dir: Option<PathBuf>,
     /// Backup lebih tua dari sekian hari dihapus (7 terbaru selalu disimpan).
     pub backup_retention_days: i64,
+    /// Pengaturan update dari GitHub Releases (bagian `[update]`).
+    pub update: UpdateConfig,
+}
+
+/// Bagian `[update]` di config.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct UpdateConfig {
+    /// Repo GitHub `pemilik/nama`. Kosong = cek update dimatikan.
+    pub repo: String,
+    /// Jarak antar cek otomatis (jam).
+    pub check_interval_hours: u32,
+    /// Alamat API GitHub (hanya diganti untuk test).
+    pub api_base: String,
+}
+
+impl Default for UpdateConfig {
+    fn default() -> Self {
+        Self { repo: String::new(), check_interval_hours: 6, api_base: "https://api.github.com".into() }
+    }
+}
+
+impl UpdateConfig {
+    /// Apakah repo diisi.
+    pub fn enabled(&self) -> bool {
+        !self.repo.is_empty()
+    }
 }
 
 impl Default for Config {
@@ -40,6 +67,7 @@ impl Default for Config {
             trash_retention_days: 30,
             backup_dir: None,
             backup_retention_days: 30,
+            update: UpdateConfig::default(),
         }
     }
 }
@@ -91,6 +119,26 @@ impl Config {
         if !(7..=3650).contains(&self.backup_retention_days) {
             return Err(ConfigError::Invalid("backup_retention_days harus 7..3650"));
         }
+        let u = &self.update;
+        let repo_ok = u.repo.is_empty()
+            || (u.repo.len() <= 100
+                && u.repo.split('/').count() == 2
+                && u.repo.split('/').all(|p| {
+                    !p.is_empty()
+                        && p != "."
+                        && p != ".."
+                        && p.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+                }));
+        if !repo_ok {
+            return Err(ConfigError::Invalid("update.repo harus berbentuk pemilik/nama"));
+        }
+        if !(1..=168).contains(&u.check_interval_hours) {
+            return Err(ConfigError::Invalid("update.check_interval_hours harus 1..168"));
+        }
+        let loopback_http = u.api_base.starts_with("http://127.0.0.1:");
+        if !(u.api_base.starts_with("https://") || loopback_http) || u.api_base.ends_with('/') {
+            return Err(ConfigError::Invalid("update.api_base harus https:// tanpa / di akhir"));
+        }
         Ok(())
     }
 
@@ -129,6 +177,21 @@ mod tests {
         c.validate()?;
         assert_eq!(c.listen.port(), 9000);
         assert_eq!(c.session_idle_minutes, 30);
+        Ok(())
+    }
+
+    #[test]
+    fn update_section() -> Result<(), ConfigError> {
+        let c: Config = toml::from_str("[update]\nrepo = \"LastVeexer/zeropass\"\n")?;
+        c.validate()?;
+        assert!(c.update.enabled());
+        assert_eq!(c.update.check_interval_hours, 6);
+        for bad in ["a", "a/b/c", "../x", "a/..", "a b/c"] {
+            let c: Config = toml::from_str(&format!("[update]\nrepo = \"{bad}\"\n"))?;
+            assert!(c.validate().is_err(), "{bad}");
+        }
+        let c: Config = toml::from_str("[update]\napi_base = \"http://evil.example\"\n")?;
+        assert!(c.validate().is_err());
         Ok(())
     }
 

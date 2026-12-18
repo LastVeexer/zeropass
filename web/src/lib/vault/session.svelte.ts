@@ -117,7 +117,7 @@ class Session {
 	}
 
 	/** Mengunci: hapus kunci dari WASM, kosongkan entri, akhiri sesi server. */
-	async lock(reason: 'manual' | 'idle' | 'expired' = 'manual') {
+	async lock(reason: 'manual' | 'idle' | 'expired' = 'manual', navigate = true) {
 		const wasUnlocked = this.phase === 'unlocked';
 		this.#vault?.free();
 		this.#vault = null;
@@ -127,7 +127,7 @@ class Session {
 		if (this.phase === 'unlocked') this.phase = 'locked';
 		await flushClipboard();
 		if (reason !== 'expired') await api('POST', '/logout').catch(() => {});
-		if (wasUnlocked) goto(`/unlock${reason === 'manual' ? '' : `?reason=${reason}`}`);
+		if (wasUnlocked && navigate) goto(`/unlock${reason === 'manual' ? '' : `?reason=${reason}`}`);
 	}
 
 	/** Memastikan master password benar tanpa login ulang (untuk ekspor CSV, update). */

@@ -17,6 +17,7 @@ pub mod routes;
 pub mod security;
 pub mod state;
 pub mod ui;
+pub mod update;
 
 pub mod util;
 

@@ -41,6 +41,9 @@ pub enum ApiError {
     /// Payload terlalu besar.
     #[error("data terlalu besar")]
     TooLarge,
+    /// Update tidak bisa disiapkan (pesan aman untuk ditampilkan).
+    #[error("{0}")]
+    UpdateFailed(String),
     /// Kesalahan internal (detail di log).
     #[error("kesalahan internal")]
     Internal(String),
@@ -58,6 +61,7 @@ impl ApiError {
             Self::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
             Self::TooManyAttempts(_) => (StatusCode::TOO_MANY_REQUESTS, "too_many_attempts"),
             Self::TooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "too_large"),
+            Self::UpdateFailed(_) => (StatusCode::BAD_GATEWAY, "update_failed"),
             Self::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "internal"),
         }
     }

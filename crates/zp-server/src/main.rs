@@ -3,7 +3,7 @@
 //! Pemakaian:
 //! ```text
 //! zeropass.exe [--config <path>]                  menjalankan server
-//! zeropass.exe [--config <path>] backup           backup manual (server boleh jalan)
+//! zeropass.exe [--config <path>] backup [jenis]   backup manual (server boleh jalan)
 //! zeropass.exe [--config <path>] backups          daftar backup
 //! zeropass.exe [--config <path>] restore <file>   pulihkan (server harus berhenti)
 //! zeropass.exe --version
@@ -19,15 +19,15 @@ use zp_server::{AppState, backup, db, routes, state};
 
 enum Command {
     Serve,
-    Backup,
+    Backup(String),
     ListBackups,
     Restore(PathBuf),
 }
 
-const USAGE: &str = "zeropass [--config <path>] [backup | backups | restore <file>] [--version]";
+const USAGE: &str = "zeropass [--config <path>] [backup [jenis] | backups | restore <file>] [--version]";
 
 fn parse_args() -> Result<(Option<PathBuf>, Command), String> {
-    let mut args = std::env::args().skip(1);
+    let mut args = std::env::args().skip(1).peekable();
     let mut config = None;
     let mut cmd = Command::Serve;
     while let Some(a) = args.next() {
@@ -41,7 +41,22 @@ fn parse_args() -> Result<(Option<PathBuf>, Command), String> {
                 println!("{USAGE}");
                 std::process::exit(0);
             }
-            "backup" => cmd = Command::Backup,
+            "backup" => {
+                // Jenis opsional, mis. `pre-update-0.1.0` (dipakai updater).
+                let kind = match args.peek() {
+                    Some(k) if !k.starts_with('-') => args.next().unwrap_or_default(),
+                    _ => "manual".to_string(),
+                };
+                let ok = !kind.is_empty()
+                    && kind.len() <= 40
+                    && kind
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'.');
+                if !ok {
+                    return Err(format!("jenis backup tidak valid: {kind}"));
+                }
+                cmd = Command::Backup(kind);
+            }
             "backups" => cmd = Command::ListBackups,
             "restore" => cmd = Command::Restore(PathBuf::from(args.next().ok_or("restore butuh path file")?)),
             other => return Err(format!("argumen tidak dikenal: {other}\n{USAGE}")),
@@ -62,9 +77,9 @@ fn run_tool(cfg: &Config, cmd: Command) -> Result<(), Box<dyn std::error::Error>
     let now = zp_server::util::now_ms();
     match cmd {
         Command::Serve => {}
-        Command::Backup => {
+        Command::Backup(kind) => {
             let conn = db::open(&cfg.db_path(), &dir)?;
-            let b = backup::create(&conn, &dir, "manual", now)?;
+            let b = backup::create(&conn, &dir, &kind, now)?;
             println!("{}", dir.join(&b.name).display());
         }
         Command::ListBackups => {
@@ -149,7 +164,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         None => tracing::warn!("UI tidak ada di build ini (web/build belum dibuat); hanya API yang aktif"),
     }
 
-    // Tugas berkala (saat start lalu setiap jam): tempat sampah dan backup otomatis.
+    // Tugas berkala (saat start lalu setiap jam): tempat sampah, backup otomatis, cek update.
     let st = state.clone();
     tokio::spawn(async move {
         loop {
@@ -196,4 +211,8 @@ async fn hourly(st: &AppState) {
         Ok(_) => {}
         Err(e) => tracing::error!(%e, "backup otomatis GAGAL"),
     }
+    // Update: bersihkan staging yang sudah diproses updater, lalu cek GitHub bila waktunya.
+    let cfg = st.config.clone();
+    let _ = tokio::task::spawn_blocking(move || zp_server::update::cleanup_stage(&cfg, now)).await;
+    st.update.check_if_due(&st.config, now).await;
 }

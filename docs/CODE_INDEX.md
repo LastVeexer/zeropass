@@ -8,7 +8,7 @@ Peta setiap file kode: apa fungsinya, siapa yang memanggilnya, dan urutan membac
 2. `crates/zp-crypto-wasm` — bagaimana Rust dipanggil dari browser tanpa mengeluarkan kunci.
 3. `web/src/lib/crypto` — pemanggilan dari TypeScript.
 4. `crates/zp-server` — bagaimana server menyimpan data tanpa bisa membacanya.
-5. (M3) `web/src/routes`, (M4–M5) `scripts/`, `crates/zp-updater`.
+5. (M3) `web/src/routes`, (M4–M5) `scripts/`, (M5) `crates/zp-release` → `crates/zp-updater` → `zp-server/src/update.rs`.
 
 Setiap file Rust dibuka dengan komentar `//!` berbahasa Indonesia yang menjelaskan isinya. Jalankan `cargo doc --open` untuk membaca semuanya sebagai halaman web.
 
@@ -73,7 +73,28 @@ Baca dengan urutan: `config` → `db` → `state` → `error` → `security` →
 | `src/routes/auth.rs` | status, setup (+ token), prelogin, login, logout, pemulihan |
 | `src/routes/vault.rs` | ambil vault, simpan entri (revisi), tempat sampah, purge |
 | `src/routes/account.rs` | ganti password, Recovery Key baru, 2FA, sesi, audit (re-auth untuk aksi sensitif) |
+| `src/update.rs` | (M5) Cek rilis GitHub, verifikasi tanda tangan, unduh zip, backup pra-update, staging `update\` untuk updater, pembersihan |
+| `src/routes/update.rs` | (M5) `GET /api/update`, `POST /check`, `PUT/DELETE /token`, `POST /apply` (re-auth) |
 | `tests/api.rs` | 13 skenario integrasi lewat router lengkap |
+| `tests/update.rs` | (M5) Update lawan "GitHub" palsu: alur penuh, tanda tangan asing, zip dimodifikasi, versi lama |
+
+### `crates/zp-release` (M5) → format rilis + alat `zp-release`
+
+| File | Fungsi |
+|------|--------|
+| `release.pub` | Kunci publik rilis yang ditanam ke exe (kosong = update mati) |
+| `src/lib.rs` | `Version`, `PublicKey` (+ `key_id`), `Manifest`, `verify_release` (Ed25519 **dan** ML-DSA-65), `SigningKeys` |
+| `src/job.rs` | Berkas bersama server ↔ updater: `Request` (`request.json`), `Status` (`status.json`), nama folder |
+| `src/main.rs` | Alat laptop (`--features tool`): `keygen`, `package`, `verify` |
+| `src/tests.rs` | Tanda tangan, manipulasi, kunci salah, tiap algoritma wajib, anti-downgrade |
+
+### `crates/zp-updater` (M5) → `zeropass-updater.exe`
+
+| File | Fungsi |
+|------|--------|
+| `src/lib.rs` | Alur update: tolak symlink/junction, verifikasi ulang, ekstrak, stop → ganti exe → start → health check, rollback exe + DB, pemulihan jika terputus, lock. Operasi sistem di balik trait `Sys` |
+| `src/main.rs` | `WinSys` (schtasks, taskkill, HTTP ke `/api/health`, `zeropass.exe restore`); perintah `run`, `apply`, `rollback` |
+| `src/tests.rs` | 11 skenario dengan "Windows" palsu (berhasil, tanda tangan asing, downgrade, zip aneh, rollback, terputus, symlink) |
 
 ### `web/` (M3) → antarmuka di browser
 
@@ -118,7 +139,8 @@ Import internal memakai alias `#lib/...` (SvelteKit 3 menghapus `$lib`).
 | `routes/(app)/+layout.svelte` | Sidebar, tab bar ponsel, auto-lock, `Ctrl L` |
 | `routes/(app)/vault/+page.svelte` | Daftar + detail/edit; status di URL (`?f=`, `?id=`, `&edit=1`, `&new=`) |
 | `routes/(app)/generator/+page.svelte` | Generator mandiri |
-| `routes/(app)/settings/+page.svelte` | Keamanan (password, 2FA, Recovery Key, sesi), auto-lock, tema, log |
+| `routes/(app)/settings/+page.svelte` | Keamanan (password, 2FA, Recovery Key, sesi), auto-lock, tema, log, update (banner, token, konfirmasi) |
+| `routes/updating/+page.svelte` | (M5) Layar proses update: memantau `/api/health` lalu memuat ulang ke unlock |
 | `routes/(app)/backup/+page.svelte` | Ekspor .zpx/CSV, impor CSV/.zpx |
 
 ### `scripts/` (M4) → PowerShell 5.1, dijalankan di Windows
@@ -129,10 +151,11 @@ Import internal memakai alias `#lib/...` (SvelteKit 3 menghapus `$lib`).
 | `install.ps1` | (Optiplex, Admin) akun `zeropass`, folder + ACL, config, Task Scheduler, `tailscale serve`, pemeriksaan |
 | `restore.ps1` | (Optiplex, Admin) pilih backup → hentikan task → `zeropass.exe restore` → nyalakan |
 | `uninstall.ps1` | (Optiplex, Admin) hapus task, serve, program, akun; data hanya dengan `-RemoveData` |
+| `release.ps1` | (M5, laptop) `-Keygen` sekali; `-Version X.Y.Z`: versi, build + test, tanda tangan, tag, push, GitHub Release |
+| `update.ps1` | (M5, Optiplex, Admin) cadangan: `-Release <folder>` atau `-Rollback` lewat `zeropass-updater.exe` |
 
 ## Direncanakan
 
 | Path | Milestone |
 |------|-----------|
-| `scripts/release.ps1`, `scripts/update.ps1` | M5 |
-| `crates/zp-updater/`, `crates/zp-release/`, `zp-crypto/src/signing.rs` | M5 |
+| (M6) hardening, audit dependensi, uji pemulihan bencana | M6 |

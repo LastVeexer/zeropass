@@ -21,6 +21,8 @@ pub struct AppState {
     pub server_key: Arc<Key32>,
     /// Header Content-Security-Policy (berisi hash script inline UI).
     pub csp: Arc<String>,
+    /// Cek dan persiapan update.
+    pub update: crate::update::SharedHub,
 }
 
 impl AppState {
@@ -32,7 +34,14 @@ impl AppState {
             clock,
             server_key: Arc::new(server_key),
             csp: Arc::new(crate::security::CSP.to_string()),
+            update: Arc::new(crate::update::UpdateHub::new(zp_release::PublicKey::embedded())),
         }
+    }
+
+    /// Mengganti kunci publik rilis (untuk test).
+    pub fn with_release_key(mut self, key: Option<zp_release::PublicKey>) -> Self {
+        self.update = Arc::new(crate::update::UpdateHub::new(key));
+        self
     }
 
     /// Mengatur CSP berdasarkan `index.html` UI.

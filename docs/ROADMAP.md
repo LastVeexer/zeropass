@@ -89,14 +89,15 @@ Mengikuti [design/DESIGN.md](design/DESIGN.md). Keputusan dari desain: master pa
 **Selesai jika:** setelah restart Optiplex, ZeroPass hidup sendiri dan bisa dibuka dari ponsel via Tailscale.
 
 ### M5 · Sistem update
-- [ ] `zp-release keygen`: membuat kunci tanda tangan hybrid (Ed25519 + ML-DSA-65) di laptop
-- [ ] `release.ps1`: test, build, tanda tangan, upload ke GitHub Releases
-- [ ] Cek update di aplikasi, tombol update dengan konfirmasi master password
-- [ ] `zeropass-updater.exe`: verifikasi, backup DB, ganti exe, health check, rollback otomatis
-- [ ] `update.ps1` manual sebagai cadangan
-- [ ] Uji: tanda tangan salah ditolak, versi lebih lama ditolak, versi rusak di-rollback
+- [x] `zp-release keygen`: membuat kunci tanda tangan hybrid (Ed25519 + ML-DSA-65) di laptop (`release.ps1 -Keygen`)
+- [x] `release.ps1`: test, build, tanda tangan, upload ke GitHub Releases
+- [x] Cek update di aplikasi, tombol update dengan konfirmasi master password
+- [x] `zeropass-updater.exe`: verifikasi, ganti exe, health check, rollback otomatis (exe + database)
+- [x] `update.ps1` manual sebagai cadangan (`-Release`, `-Rollback`)
+- [x] Uji otomatis: tanda tangan salah ditolak, versi lebih lama ditolak, zip dimodifikasi ditolak, versi rusak di-rollback
+- [ ] Uji nyata di Optiplex: update 0.2.0 → 0.2.1 lewat tombol, dan rollback
 
-**Selesai jika:** update dari v0.9.x ke versi uji berhasil dan rollback teruji.
+**Selesai jika:** update dari v0.2.x ke versi uji berhasil dan rollback teruji.
 
 ### M6 · Hardening dan rilis 1.0
 - [ ] Review keamanan internal mengikuti checklist di [SECURITY.md](SECURITY.md)

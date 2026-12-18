@@ -72,7 +72,7 @@ if (-not $SkipTests) { Run 'Test Rust' { cargo test --workspace } }
 
 # rust-embed membaca web\build saat kompilasi; sentuh ui.rs supaya UI terbaru pasti ikut tertanam.
 (Get-Item 'crates\zp-server\src\ui.rs').LastWriteTime = Get-Date
-Run 'Build zeropass.exe (release)' { cargo build --release -p zp-server --bin zeropass }
+Run 'Build zeropass.exe + zeropass-updater.exe (release)' { cargo build --release -p zp-server --bin zeropass -p zp-updater --bin zeropass-updater }
 
 $exe = Join-Path $Root 'target\release\zeropass.exe'
 $version = ((& $exe --version) -replace '^zeropass\s+', '').Trim()
@@ -80,7 +80,8 @@ $out = Join-Path $Root "dist\ZeroPass-$version"
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 Copy-Item $exe $out
-foreach ($s in @('install.ps1', 'restore.ps1', 'uninstall.ps1')) { Copy-Item (Join-Path $ScriptDir $s) $out }
+Copy-Item (Join-Path $Root 'target\release\zeropass-updater.exe') $out
+foreach ($s in @('install.ps1', 'restore.ps1', 'uninstall.ps1', 'update.ps1')) { Copy-Item (Join-Path $ScriptDir $s) $out }
 
 $sums = Get-ChildItem $out -File | Sort-Object Name | ForEach-Object {
     '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name

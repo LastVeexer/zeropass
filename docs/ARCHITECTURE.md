@@ -70,9 +70,11 @@ Semua endpoint di bawah `/api`, JSON, wajib cookie sesi kecuali yang ditandai *p
 | GET | `/api/audit?limit=` | log audit |
 | GET / POST | `/api/backups` | daftar backup / buat backup manual (maks 1 per menit). **Tidak ada** restore lewat API |
 
-Semua data biner (salt, kunci, blob) dikirim sebagai Base64 di JSON. Error selalu berbentuk `{ "error": "<kode>", "message": "..." }` dengan kode: `bad_request`, `unauthorized`, `login_failed`, `totp_required`, `forbidden`, `not_found`, `conflict`, `too_many_attempts` (+ `retry_after` detik); `login_failed` menyertakan `remaining_attempts` (sisa percobaan sebelum jeda), `too_large`, `internal`.
-| GET | `/api/update/check` | cek rilis baru di GitHub |
-| POST | `/api/update/apply` | wajib Auth Key ulang; jalankan updater |
+Semua data biner (salt, kunci, blob) dikirim sebagai Base64 di JSON. Error selalu berbentuk `{ "error": "<kode>", "message": "..." }` dengan kode: `bad_request`, `unauthorized`, `login_failed`, `totp_required`, `forbidden`, `not_found`, `conflict`, `too_many_attempts` (+ `retry_after` detik); `login_failed` menyertakan `remaining_attempts` (sisa percobaan sebelum jeda), `too_large`, `update_failed` (502, pesan aman ditampilkan), `internal`.
+| GET | `/api/update` | versi, repo, `key_id`, token terisi?, hasil cek terakhir, status updater |
+| POST | `/api/update/check` | cek rilis terbaru di GitHub sekarang |
+| PUT / DELETE | `/api/update/token` | simpan (DPAPI) / hapus token GitHub read-only |
+| POST | `/api/update/apply` | wajib Auth Key ulang; unduh + verifikasi + backup, serahkan ke ZeroPass Updater |
 
 ## Skema database (SQLite)
 
@@ -120,11 +122,10 @@ trash_retention_days = 30
 backup_retention_days = 30
 # backup_dir = 'D:\ZeroPass-Backup'   # opsional, default <data_dir>\backups
 
-# Rencana M5 (belum didukung; kunci yang tidak dikenal ditolak server):
-# [update]
-# repo = "pemilik/zeropass"
-# token_file = "C:\\ProgramData\\ZeroPass\\github-token.dpapi"   # token read-only, terenkripsi DPAPI
-# channel = "stable"
+[update]
+repo = "LastVeexer/zeropass"   # kosong = cek update mati
+check_interval_hours = 6        # 1..168
+# Token GitHub diisi lewat Pengaturan (disimpan di <data_dir>\github-token.dpapi), bukan di sini.
 ```
 
 **UI tertanam:** file `web/build` ditanam ke exe dengan `rust-embed` (build release); build debug membacanya dari disk. Rute tanpa ekstensi (`/vault`, `/settings`) dilayani `index.html`; file di `/_app/immutable/` di-cache permanen, sisanya `no-cache` + ETag.

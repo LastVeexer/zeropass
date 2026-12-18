@@ -1,8 +1,15 @@
 <script lang="ts">
-	// Pengaturan (DESIGN.md layar 07). Update in-app hadir di M5.
+	// Pengaturan (DESIGN.md layar 07, 08): keamanan, auto-lock, tampilan, update.
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import Monitor from '@lucide/svelte/icons/monitor';
+	import Download from '@lucide/svelte/icons/download';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+	import ShieldCheck from '@lucide/svelte/icons/shield-check';
+	import Check from '@lucide/svelte/icons/check';
+	import Clock from '@lucide/svelte/icons/clock';
+	import Info from '@lucide/svelte/icons/info';
+	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import QRCode from 'qrcode';
 	import Dialog from '#lib/components/Dialog.svelte';
@@ -10,7 +17,7 @@
 	import StrengthMeter from '#lib/components/StrengthMeter.svelte';
 	import RecoveryKeyBox from '#lib/components/RecoveryKeyBox.svelte';
 	import { session } from '#lib/vault/session.svelte.js';
-	import { api, ApiError, type AuditEntry, type SessionInfo } from '#lib/api.js';
+	import { api, ApiError, type AuditEntry, type SessionInfo, type UpdateSummary } from '#lib/api.js';
 	import { prefs, savePrefs, type Theme } from '#lib/prefs.svelte.js';
 	import { showToast } from '#lib/clipboard.svelte.js';
 	import { fmtDate, fmtDateTime, fmtRelative } from '#lib/format.js';
@@ -23,7 +30,84 @@
 	onMount(() => {
 		session.refreshAccount().catch(() => {});
 		loadSessions();
+		loadUpdate();
 	});
+
+	// ---------- update (M5) ----------
+	let upd: UpdateSummary | null = $state(null);
+	let updChecking = $state(false);
+	let updOpen = $state(false);
+	let updPw = $state('');
+	let updBusy = $state(false);
+	let updErr = $state('');
+	let tokOpen = $state(false);
+	let tokVal = $state('');
+	let tokBusy = $state(false);
+	let tokErr = $state('');
+	let showNotes = $state(false);
+
+	async function loadUpdate() {
+		upd = await api<UpdateSummary>('GET', '/update').catch(() => null);
+	}
+	async function checkUpdate() {
+		updChecking = true;
+		try {
+			upd = await api<UpdateSummary>('POST', '/update/check');
+			if (upd.check.error) showToast(upd.check.error);
+			else if (!upd.check.available) showToast('ZeroPass sudah versi terbaru.');
+		} catch (e) {
+			showToast(errText(e));
+		} finally {
+			updChecking = false;
+		}
+	}
+	async function saveToken() {
+		tokBusy = true;
+		tokErr = '';
+		try {
+			upd = await api<UpdateSummary>('PUT', '/update/token', { token: tokVal.trim() });
+			tokOpen = false;
+			tokVal = '';
+			showToast('Token GitHub disimpan (terenkripsi di server).');
+		} catch (e) {
+			tokErr = errText(e);
+		} finally {
+			tokBusy = false;
+		}
+	}
+	async function removeToken() {
+		upd = await api<UpdateSummary>('DELETE', '/update/token').catch(() => upd);
+		showToast('Token GitHub dihapus.');
+	}
+	function openUpdate() {
+		updPw = updErr = '';
+		updOpen = true;
+	}
+	async function applyUpdate() {
+		if (!upd?.check.latest_version || !updPw) return;
+		updBusy = true;
+		updErr = '';
+		try {
+			const auth_key = await session.authKeyFor(updPw);
+			const r = await api<{ id: string; version: string }>('POST', '/update/apply', { auth_key });
+			updPw = '';
+			updOpen = false;
+			const from = upd.current;
+			// Vault dikunci dulu: server akan restart, kunci tidak boleh tertinggal di memori.
+			await session.lock('manual', false);
+			goto(`/updating?v=${encodeURIComponent(r.version)}&from=${encodeURIComponent(from)}`, { replace: true });
+		} catch (e) {
+			updErr = errText(e);
+		} finally {
+			updBusy = false;
+		}
+	}
+	const JOB_TEXT: Record<string, string> = {
+		running: 'Sedang berjalan',
+		done: 'Berhasil',
+		failed: 'Dibatalkan',
+		rolled_back: 'Gagal, versi lama dipulihkan'
+	};
 
 	async function loadSessions() {
 		sessions = await api<SessionInfo[]>('GET', '/sessions').catch(() => []);
@@ -199,7 +283,10 @@
 		session_revoked: 'Sesi dikeluarkan',
 		totp_enabled: '2FA diaktifkan',
 		totp_disabled: '2FA dimatikan',
-		backup_manual: 'Backup manual dibuat'
+		backup_manual: 'Backup manual dibuat',
+		update_requested: 'Update dimulai',
+		update_token_set: 'Token GitHub diubah',
+		update_token_removed: 'Token GitHub dihapus'
 	};
 	const BAD = new Set(['login_failed', 'login_failed_totp', 'reauth_failed', 'recovery_failed', 'setup_rejected']);
 
@@ -212,6 +299,21 @@
 <section class="page">
 	<div class="page-head"><h1>Pengaturan</h1></div>
 	<div class="page-body">
+		{#if upd?.check.available && upd.check.latest_version}
+			<div class="banner accent upd" role="status">
+				<span class="icon"><Download size={18} /></span>
+				<div class="grow">
+					<div class="t"><b>Update tersedia: v{upd.check.latest_version}</b> <span class="badge accent"><ShieldCheck size={12} /> Tanda tangan valid</span></div>
+					<div class="d">{upd.check.notes?.split('\n')[0] ?? ''}{upd.check.released_at ? ` · dirilis ${upd.check.released_at}` : ''}</div>
+				</div>
+				<button class="btn btn-ghost sm" onclick={() => (showNotes = !showNotes)}>Catatan rilis</button>
+				<button class="btn btn-primary sm" disabled={upd.pending} onclick={openUpdate}><Download size={16} /> Update sekarang</button>
+			</div>
+			{#if showNotes}<pre class="notes card card-pad">{upd.check.notes}</pre>{/if}
+		{/if}
+		{#if upd?.job && (upd.job.state === 'rolled_back' || upd.job.state === 'failed') && upd.job.version !== upd.current}
+			<div class="banner danger" role="alert"><span class="icon"><TriangleAlert size={18} /></span><p><b>Update ke v{upd.job.version} gagal.</b> {upd.job.message}</p></div>
+		{/if}
 		<div class="section">
 			<h4>Keamanan</h4>
 			<div class="card">
@@ -325,7 +427,38 @@
 						<div class="d">Argon2id {session.account ? `${Math.round(session.account.kdf.m_kib / 1024)} MiB · t=${session.account.kdf.t} · p=${session.account.kdf.p}` : ''} · XChaCha20-Poly1305 · vault dibuat {session.account ? fmtDate(session.account.created_at) : '—'}</div>
 					</div>
 				</div>
-				<div class="srow"><div class="grow d" style="margin: 0">Tombol update otomatis akan hadir di versi berikutnya (milestone M5).</div></div>
+				<div class="srow">
+					<div class="grow">
+						<div class="t">Update</div>
+						<div class="d">
+							{#if !upd}Status update tidak bisa dimuat.
+							{:else if !upd.key_id}Build ini tidak punya kunci rilis, jadi update in-app mati. Pasang versi resmi dari release.ps1.
+							{:else if !upd.repo}Repo update belum diatur di config.toml (bagian [update]).
+							{:else if !upd.token_set}Isi token GitHub (read-only) agar ZeroPass bisa mengecek rilis di {upd.repo}.
+							{:else if upd.pending}Update sedang dipasang oleh ZeroPass Updater…
+							{:else if upd.check.error}Cek terakhir gagal: {upd.check.error}
+							{:else if upd.check.blocked}v{upd.check.latest_version} tersedia tetapi {upd.check.blocked}.
+							{:else if upd.check.checked_at}{upd.check.available ? `v${upd.check.latest_version} tersedia` : 'Sudah versi terbaru'} · dicek {fmtRelative(upd.check.checked_at)}
+							{:else}Belum pernah dicek. ZeroPass mengecek otomatis setiap 6 jam.{/if}
+						</div>
+					</div>
+					{#if upd?.key_id && upd.repo && upd.token_set}
+						<button class="btn btn-ghost sm" disabled={updChecking} onclick={checkUpdate}>{#if updChecking}<LoaderCircle class="spin" size={16} />{:else}<RefreshCw size={16} />{/if} Cek sekarang</button>
+					{/if}
+				</div>
+				{#if upd?.key_id}
+					<div class="srow">
+						<div class="grow">
+							<div class="t">Token GitHub</div>
+							<div class="d">{upd.token_set ? 'Tersimpan, terenkripsi DPAPI di server.' : 'Belum diisi.'} Kunci rilis <span class="mono">{upd.key_id}</span> (Ed25519 + ML-DSA-65).</div>
+						</div>
+						{#if upd.token_set}<button class="btn btn-ghost sm" onclick={removeToken}>Hapus</button>{/if}
+						<button class="btn btn-secondary sm" onclick={() => { tokVal = tokErr = ''; tokOpen = true; }}>{upd.token_set ? 'Ganti' : 'Isi token'}</button>
+					</div>
+				{/if}
+				{#if upd?.job}
+					<div class="srow"><div class="grow d" style="margin: 0">Update terakhir (v{upd.job.version}): {JOB_TEXT[upd.job.state] ?? upd.job.state} · {fmtDateTime(upd.job.updated_at)}</div></div>
+				{/if}
 			</div>
 		</div>
 	</div>
@@ -346,6 +479,38 @@
 	{#snippet footer()}
 		<button class="btn btn-ghost" disabled={pwBusy} onclick={() => (pwOpen = false)}>Batal</button>
 		<button class="btn btn-primary" form="f-pw" disabled={!pwOk || pwBusy}>{#if pwBusy}<LoaderCircle class="spin" size={16} />{/if} Ganti password</button>
+	{/snippet}
+</Dialog>
+
+<!-- Update -->
+<Dialog bind:open={updOpen} title={`Pasang update v${upd?.check.latest_version ?? ''}`} busy={updBusy}>
+	<form id="f-upd" class="stack" onsubmit={(e) => { e.preventDefault(); applyUpdate(); }}>
+		<p class="muted small" style="margin-top: -8px">Dari v{upd?.current}{upd?.check.released_at ? ` · dirilis ${upd.check.released_at}` : ''}</p>
+		<ul class="checks card card-pad">
+			<li><span class="ok"><Check size={14} /></span> Tanda tangan Ed25519 + ML-DSA-65 cocok</li>
+			<li><span class="ok"><Check size={14} /></span> Versi lebih baru dari v{upd?.current}</li>
+			<li><span class="wait"><Clock size={14} /></span> Backup database dibuat sebelum mengganti program</li>
+		</ul>
+		{#if upd?.check.notes}<p class="small" style="white-space: pre-line"><b>Yang berubah:</b> <span class="muted">{upd.check.notes}</span></p>{/if}
+		<div class="banner info"><span class="icon"><Info size={18} /></span><p>ZeroPass akan offline sekitar 1–2 menit. Jika versi baru gagal start, versi lama dan database dipulihkan otomatis.</p></div>
+		<SecretField id="upd-pw" label="Konfirmasi dengan master password" bind:value={updPw} autocomplete="current-password" />
+		{#if updErr}<p class="err" role="alert">{updErr}</p>{/if}
+	</form>
+	{#snippet footer()}
+		<button class="btn btn-ghost" disabled={updBusy} onclick={() => (updOpen = false)}>Batal</button>
+		<button class="btn btn-primary" form="f-upd" disabled={!updPw || updBusy}>{#if updBusy}<LoaderCircle class="spin" size={16} /> Mengunduh &amp; memverifikasi…{:else}<RefreshCw size={16} /> Update &amp; restart{/if}</button>
+	{/snippet}
+</Dialog>
+
+<Dialog bind:open={tokOpen} title="Token GitHub untuk update" busy={tokBusy}>
+	<form id="f-tok" class="stack" onsubmit={(e) => { e.preventDefault(); saveToken(); }}>
+		<p class="small muted">Buat <b>fine-grained token</b> di GitHub → Settings → Developer settings → Personal access tokens: hanya repo <span class="mono">{upd?.repo}</span>, izin <b>Contents: Read-only</b>. Token hanya dipakai untuk membaca rilis.</p>
+		<SecretField id="tok" label="Token" bind:value={tokVal} autocomplete="off" />
+		{#if tokErr}<p class="err" role="alert">{tokErr}</p>{/if}
+	</form>
+	{#snippet footer()}
+		<button class="btn btn-ghost" disabled={tokBusy} onclick={() => (tokOpen = false)}>Batal</button>
+		<button class="btn btn-primary" form="f-tok" disabled={!tokVal.trim() || tokBusy}>{#if tokBusy}<LoaderCircle class="spin" size={16} />{/if} Simpan</button>
 	{/snippet}
 </Dialog>
 
@@ -420,6 +585,15 @@
 </Dialog>
 
 <style>
+	.upd { align-items: center; margin-bottom: 24px; }
+	.upd .t { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+	.upd .d { color: var(--zp-text-muted); }
+	.notes { white-space: pre-wrap; font-family: inherit; margin: -12px 0 24px; }
+	.checks { list-style: none; margin: 0; display: grid; gap: 10px; }
+	.checks li { display: flex; gap: 10px; align-items: center; }
+	.checks .ok, .checks .wait { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; }
+	.checks .ok { background: var(--zp-accent-soft); color: var(--zp-accent); }
+	.checks .wait { color: var(--zp-text-subtle); border: 1px solid var(--zp-border); }
 	.sel {
 		width: 160px;
 		height: 34px;
