@@ -169,6 +169,19 @@ impl App {
     }
 }
 
+/// Versi "lebih baru" dari versi yang sedang dibangun (tidak bergantung pada
+/// isi Cargo.toml, supaya test tetap lulus saat release.ps1 menaikkan versi).
+fn newer() -> String {
+    let v = zp_release::Version::parse(zp_server::VERSION).unwrap();
+    format!("{}.1.0", v.0 + 1)
+}
+
+/// `min_version` yang lebih tinggi dari versi sekarang (tetap ≤ [`newer`]).
+fn newer_min() -> String {
+    let v = zp_release::Version::parse(zp_server::VERSION).unwrap();
+    format!("{}.0.0", v.0 + 1)
+}
+
 fn zp_crypto_rand() -> String {
     zp_crypto::random::array::<8>().unwrap().iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -176,7 +189,7 @@ fn zp_crypto_rand() -> String {
 #[tokio::test]
 async fn full_update_flow() {
     let zip = b"PK-isi-zip-uji".to_vec();
-    let (_mock, base) = start_mock(release("0.99.0", "0.1.0", &signer(), &zip)).await;
+    let (_mock, base) = start_mock(release(&newer(), "0.1.0", &signer(), &zip)).await;
     let app = App::new(base).await;
 
     let (s, j) = app.call("GET", "/api/update", None).await;
@@ -197,8 +210,8 @@ async fn full_update_flow() {
 
     let (_, j) = app.call("POST", "/api/update/check", None).await;
     assert_eq!(j["check"]["available"], true, "{j}");
-    assert_eq!(j["check"]["latest_version"], "0.99.0");
-    assert_eq!(j["check"]["notes"], "Rilis uji 0.99.0");
+    assert_eq!(j["check"]["latest_version"], newer());
+    assert_eq!(j["check"]["notes"], format!("Rilis uji {}", newer()));
 
     // Master password salah → ditolak, tidak ada yang disiapkan.
     let wrong = LoginKeys::from_master(&Key32::from_bytes([2; 32])).unwrap();
@@ -215,8 +228,8 @@ async fn full_update_flow() {
     let req: job::Request =
         serde_json::from_slice(&std::fs::read(app.stage_dir().join(job::REQUEST_FILE)).unwrap()).unwrap();
     req.validate().unwrap();
-    assert_eq!(req.version, "0.99.0");
-    assert_eq!(std::fs::read(app.stage_dir().join(zp_release::zip_name("0.99.0"))).unwrap(), zip);
+    assert_eq!(req.version, newer());
+    assert_eq!(std::fs::read(app.stage_dir().join(zp_release::zip_name(&newer()))).unwrap(), zip);
     let backup = req.backup.unwrap();
     assert!(backup.contains("pre-update-"));
     assert!(app.cfg.backup_dir().join(&backup).exists());
@@ -231,7 +244,7 @@ async fn full_update_flow() {
     let st = job::Status {
         id: req.id,
         state: job::JobState::Done,
-        version: "0.99.0".into(),
+        version: newer(),
         message: "ok".into(),
         updated_at: 1,
     };
@@ -248,7 +261,7 @@ async fn full_update_flow() {
 #[tokio::test]
 async fn foreign_signature_rejected() {
     let other = SigningKeys::from_seeds([1; 32], [2; 32]);
-    let (_mock, base) = start_mock(release("0.99.0", "0.1.0", &other, b"zip")).await;
+    let (_mock, base) = start_mock(release(&newer(), "0.1.0", &other, b"zip")).await;
     let app = App::new(base).await;
     app.call("PUT", "/api/update/token", Some(json!({ "token": TOKEN }))).await;
     let (_, j) = app.call("POST", "/api/update/check", None).await;
@@ -263,7 +276,7 @@ async fn foreign_signature_rejected() {
 
 #[tokio::test]
 async fn tampered_zip_rejected() {
-    let mut files = release("0.99.0", "0.1.0", &signer(), b"zip asli");
+    let mut files = release(&newer(), "0.1.0", &signer(), b"zip asli");
     files[2].1 = b"zip palsu".to_vec();
     let (_mock, base) = start_mock(files).await;
     let app = App::new(base).await;
@@ -291,7 +304,7 @@ async fn older_or_same_version_not_offered() {
         .await;
     assert_eq!(s, StatusCode::BAD_GATEWAY);
     // min_version lebih tinggi dari versi sekarang → diblokir dengan alasan.
-    *mock.files.lock().unwrap() = release("0.99.0", "0.98.0", &signer(), b"zip");
+    *mock.files.lock().unwrap() = release(&newer(), &newer_min(), &signer(), b"zip");
     let (_, j) = app.call("POST", "/api/update/check", None).await;
     assert_eq!(j["check"]["available"], false);
     assert!(j["check"]["blocked"].as_str().unwrap().contains("perantara"), "{j}");
