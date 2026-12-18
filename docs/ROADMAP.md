@@ -100,11 +100,12 @@ Mengikuti [design/DESIGN.md](design/DESIGN.md). Keputusan dari desain: master pa
 **Selesai jika:** update dari v0.2.x ke versi uji berhasil dan rollback teruji.
 
 ### M6 · Hardening dan rilis 1.0
-- [ ] Review keamanan internal mengikuti checklist di [SECURITY.md](SECURITY.md)
-- [ ] `cargo audit`, `cargo deny`, `npm audit` bersih; dependensi dikunci (lockfile)
-- [ ] Fuzzing parser input server dan dekripsi
-- [ ] Uji pemulihan: lupa master password → Recovery Key; Optiplex rusak → restore backup
-- [ ] `CODE_INDEX.md`, `README.md`, panduan pengguna lengkap
+- [x] Review keamanan internal mengikuti checklist di [SECURITY.md](SECURITY.md) (ditambah cek `Sec-Fetch-Site`)
+- [x] `cargo audit`, `cargo deny`, `npm audit` bersih (18 Des 2026); dependensi dikunci (lockfile)
+- [x] Fuzzing parser input server dan dekripsi: 7 target `cargo-fuzz` (`fuzz/`), ±16,8 juta input tanpa crash; 30 detik per target di CI
+- [x] Uji pemulihan otomatis: lupa master password → Recovery Key (`web/e2e`), Optiplex rusak → restore backup di komputer baru (`tests/disaster.rs`)
+- [ ] Uji pemulihan nyata oleh pemilik (Recovery Key dari layar unlock)
+- [x] `CODE_INDEX.md`, `README.md`, panduan pengguna ([PANDUAN.md](PANDUAN.md))
 - [ ] Tag `v1.0.0`, rilis bertanda tangan, instal di Optiplex
 
 **Selesai jika:** semua checklist lulus dan pemilik sudah memindahkan password nyata.

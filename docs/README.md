@@ -6,6 +6,7 @@ ZeroPass adalah password manager **zero-knowledge** yang di-host sendiri di Wind
 
 | No | Dokumen | Isi |
 |----|---------|-----|
+| 0 | [PANDUAN.md](PANDUAN.md) | **Panduan pengguna**: memakai ZeroPass sehari-hari, cadangan, dan jika terjadi masalah |
 | 1 | [ROADMAP.md](ROADMAP.md) | Rencana kerja dari nol sampai v1.0, milestone, dan kriteria "selesai" |
 | 2 | [SECURITY.md](SECURITY.md) | Model ancaman: apa yang dilindungi, dari siapa, dan batasannya |
 | 3 | [CRYPTO.md](CRYPTO.md) | Spesifikasi kriptografi: hierarki kunci, algoritma, parameter, PQC |

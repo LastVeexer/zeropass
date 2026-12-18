@@ -222,7 +222,10 @@ pub async fn login(
                 let Some(code) = req.totp_code.as_deref() else {
                     return Err(ApiError::TotpRequired);
                 };
-                let secret = super::account::open_totp_secret(&st, &enc)?;
+                let secret = super::account::open_totp_secret(&st, &enc).map_err(|e| {
+                    tracing::error!(error = %e, "rahasia 2FA tidak bisa dibuka");
+                    ApiError::TotpUnavailable
+                })?;
                 let Some(step) = zp_crypto::totp::verify(&secret, code, now, last_step) else {
                     auth::record_attempt(conn, now, false, "login")?;
                     db::audit(conn, now, "login_failed_totp", &info)?;

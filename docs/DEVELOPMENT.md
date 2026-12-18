@@ -74,6 +74,20 @@ npm run test:e2e
 
 Tes `e2e/vault.spec.ts` menjalankan alur lengkap: setup, tambah entri, cari, kunci/buka, 2FA, ekspor/impor `.zpx`, impor CSV Bitwarden, tempat sampah, dan pemulihan dengan Recovery Key. Pakai `$env:CHROME_PATH` untuk memakai Chrome yang sudah terpasang.
 
+### Fuzzing (cargo-fuzz)
+
+Butuh Rust nightly dan `cargo-fuzz` (Linux/WSL; libFuzzer tidak jalan di Windows MSVC biasa).
+
+```bash
+rustup toolchain install nightly
+cargo install cargo-fuzz
+cd fuzz
+cargo +nightly fuzz list
+cargo +nightly fuzz run -O server_http -- -max_total_time=300
+```
+
+Input yang membuat crash disimpan di `fuzz/artifacts/<target>/`; ulangi dengan `cargo +nightly fuzz run <target> <file>`. CI menjalankan setiap target 30 detik.
+
 ## Alur kerja Git
 
 - `main` selalu hijau di CI.

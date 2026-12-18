@@ -57,6 +57,8 @@ function messageFor(code: string | undefined, fallback: string | undefined): str
 			return 'Masukkan kode 2FA.';
 		case 'too_many_attempts':
 			return 'Terlalu banyak percobaan.';
+		case 'totp_unavailable':
+			return '2FA tidak bisa diperiksa di komputer ini (misalnya setelah pindah ke komputer baru). Pakai Recovery Key di bawah, lalu aktifkan 2FA lagi.';
 		case 'conflict':
 			return fallback ?? 'Data sudah berubah di perangkat lain. Muat ulang lalu coba lagi.';
 		case 'unauthorized':

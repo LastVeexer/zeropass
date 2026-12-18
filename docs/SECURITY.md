@@ -42,30 +42,39 @@ Server (dan siapa pun yang mencuri file database atau Optiplex) **tidak bisa** m
 
 ## Aturan keamanan untuk kode (checklist review M6)
 
+Direview 18 Des 2026 (M6). Semua butir terpenuhi; catatan temuan ada di bawah checklist.
+
 **Kripto**
-- [ ] Tidak ada implementasi kripto buatan sendiri; hanya crate yang sudah teraudit/dipakai luas.
-- [ ] Setiap nonce dibuat acak 192-bit dari CSPRNG; tidak pernah dipakai ulang.
-- [ ] AAD selalu mengikat ciphertext ke ID entri dan versi format.
-- [ ] Kunci di memori dibungkus tipe yang di-`zeroize` saat di-drop.
-- [ ] Perbandingan nilai rahasia memakai waktu konstan.
+- [x] Tidak ada implementasi kripto buatan sendiri; hanya crate yang sudah teraudit/dipakai luas.
+- [x] Setiap nonce dibuat acak 192-bit dari CSPRNG; tidak pernah dipakai ulang.
+- [x] AAD selalu mengikat ciphertext ke ID entri dan versi format.
+- [x] Kunci di memori dibungkus tipe yang di-`zeroize` saat di-drop.
+- [x] Perbandingan nilai rahasia memakai waktu konstan.
 
 **Server**
-- [ ] Bind hanya `127.0.0.1`; menolak header `Host` selain nama tailnet yang dikonfigurasi (mencegah DNS rebinding).
-- [ ] Cookie sesi `HttpOnly; Secure; SameSite=Strict`; token acak 256-bit, disimpan di DB sebagai hash.
-- [ ] Rate limit login dan penguncian bertahap; semua percobaan dicatat di log audit.
-- [ ] CSP: `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'`.
-- [ ] Tidak ada log yang memuat Auth Key, token, atau ciphertext.
-- [ ] Batas ukuran body request.
+- [x] Bind hanya `127.0.0.1`; menolak header `Host` selain nama tailnet yang dikonfigurasi (mencegah DNS rebinding).
+- [x] Cookie sesi `HttpOnly; Secure; SameSite=Strict`; token acak 256-bit, disimpan di DB sebagai hash.
+- [x] Rate limit login dan penguncian bertahap; semua percobaan dicatat di log audit.
+- [x] Request yang mengubah data ditolak bila `Origin` dari host lain atau `Sec-Fetch-Site` bukan `same-origin`/`none` (cookie juga `SameSite=Strict`).
+- [x] CSP: `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'`.
+- [x] Tidak ada log yang memuat Auth Key, token, atau ciphertext.
+- [x] Batas ukuran body request.
 
 **Browser**
-- [ ] Tidak ada kunci atau plaintext di `localStorage`, `sessionStorage`, IndexedDB, atau URL.
-- [ ] Tidak ada script, font, atau analitik dari pihak ketiga.
-- [ ] Auto-lock menghapus kunci dari memori WASM.
-- [ ] Clipboard dibersihkan otomatis.
+- [x] Tidak ada kunci atau plaintext di `localStorage`, `sessionStorage`, IndexedDB, atau URL.
+- [x] Tidak ada script, font, atau analitik dari pihak ketiga.
+- [x] Auto-lock menghapus kunci dari memori WASM.
+- [x] Clipboard dibersihkan otomatis.
 
 **Rantai pasok**
-- [ ] `Cargo.lock` dan `package-lock.json` di-commit; `cargo deny` dan `npm audit` di CI.
-- [ ] Rilis hanya dari laptop pemilik, ditandatangani hybrid Ed25519 + ML-DSA-65.
+- [x] `Cargo.lock` dan `package-lock.json` di-commit; `cargo deny` dan `npm audit` di CI.
+- [x] Rilis hanya dari laptop pemilik, ditandatangani hybrid Ed25519 + ML-DSA-65.
+
+**Catatan review M6**
+- Ditambahkan: cek `Sec-Fetch-Site` sebagai lapis anti-CSRF kedua.
+- Ditambahkan: jika 2FA tidak bisa diperiksa karena `server.key` berbeda (restore di komputer baru), server menjawab `totp_unavailable` dan UI mengarahkan ke Recovery Key (sebelumnya error internal).
+- Fuzzing (`fuzz/`): blob ZP1, entri vault, Recovery Key/TOTP, manifest + tanda tangan rilis, zip rilis di updater, `config.toml`, dan request HTTP acak ke semua endpoint. Tidak ada crash atau jawaban 5xx.
+- Diterima (risiko kecil): file `.zpx` boleh meminta Argon2id sampai batas maksimum (1 GiB) sehingga impor file jahat bisa lambat; pengguna sendiri yang memilih filenya.
 
 ## Melaporkan masalah
 

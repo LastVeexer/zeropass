@@ -70,7 +70,7 @@ Semua endpoint di bawah `/api`, JSON, wajib cookie sesi kecuali yang ditandai *p
 | GET | `/api/audit?limit=` | log audit |
 | GET / POST | `/api/backups` | daftar backup / buat backup manual (maks 1 per menit). **Tidak ada** restore lewat API |
 
-Semua data biner (salt, kunci, blob) dikirim sebagai Base64 di JSON. Error selalu berbentuk `{ "error": "<kode>", "message": "..." }` dengan kode: `bad_request`, `unauthorized`, `login_failed`, `totp_required`, `forbidden`, `not_found`, `conflict`, `too_many_attempts` (+ `retry_after` detik); `login_failed` menyertakan `remaining_attempts` (sisa percobaan sebelum jeda), `too_large`, `update_failed` (502, pesan aman ditampilkan), `internal`.
+Semua data biner (salt, kunci, blob) dikirim sebagai Base64 di JSON. Error selalu berbentuk `{ "error": "<kode>", "message": "..." }` dengan kode: `bad_request`, `unauthorized`, `login_failed`, `totp_required`, `totp_unavailable` (409, 2FA tidak bisa diperiksa karena `server.key` berbeda; pakai Recovery Key), `forbidden`, `not_found`, `conflict`, `too_many_attempts` (+ `retry_after` detik); `login_failed` menyertakan `remaining_attempts` (sisa percobaan sebelum jeda), `too_large`, `update_failed` (502, pesan aman ditampilkan), `internal`.
 | GET | `/api/update` | versi, repo, `key_id`, token terisi?, hasil cek terakhir, status updater |
 | POST | `/api/update/check` | cek rilis terbaru di GitHub sekarang |
 | PUT / DELETE | `/api/update/token` | simpan (DPAPI) / hapus token GitHub read-only |

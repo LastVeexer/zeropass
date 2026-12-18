@@ -8,7 +8,7 @@
 //! 3. **Header keamanan**: CSP ketat, larang iframe, tanpa referrer, no-store.
 
 use axum::extract::{Request, State};
-use axum::http::{HeaderValue, Method, header};
+use axum::http::{HeaderName, HeaderValue, Method, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
@@ -96,6 +96,15 @@ pub async fn guard(State(state): State<AppState>, req: Request, next: Next) -> R
             tracing::warn!(%origin, "origin ditolak");
             return ApiError::Forbidden("origin tidak diizinkan").into_response();
         }
+    }
+    // Lapis tambahan anti-CSRF: browser modern selalu mengirim `Sec-Fetch-Site`.
+    // Request yang mengubah data dari situs lain ditolak walau tanpa `Origin`.
+    if mutating
+        && let Some(site) = header_str(&req, HeaderName::from_static("sec-fetch-site"))
+        && !matches!(site, "same-origin" | "none")
+    {
+        tracing::warn!(%site, "sec-fetch-site ditolak");
+        return ApiError::Forbidden("origin tidak diizinkan").into_response();
     }
     next.run(req).await
 }

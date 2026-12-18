@@ -1,0 +1,76 @@
+# Fuzzing (cargo-fuzz, butuh Rust nightly). Tidak termasuk workspace utama.
+# Cara pakai: lihat docs/DEVELOPMENT.md bagian "Fuzzing".
+[package]
+name = "zeropass-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+zp-crypto = { path = "../crates/zp-crypto" }
+zp-release = { path = "../crates/zp-release" }
+zp-updater = { path = "../crates/zp-updater" }
+zp-server = { path = "../crates/zp-server" }
+toml = "1.2.3"
+serde_json = "1.0.157"
+axum = "0.8.9"
+tokio = { version = "1.54.2", features = ["rt"] }
+tower = { version = "0.5.3", features = ["util"] }
+
+[workspace]
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "aead_open"
+path = "fuzz_targets/aead_open.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "item_decrypt"
+path = "fuzz_targets/item_decrypt.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "user_input"
+path = "fuzz_targets/user_input.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "release_verify"
+path = "fuzz_targets/release_verify.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "updater_extract"
+path = "fuzz_targets/updater_extract.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "server_config"
+path = "fuzz_targets/server_config.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "server_http"
+path = "fuzz_targets/server_http.rs"
+test = false
+doc = false
+bench = false

@@ -76,6 +76,7 @@ Baca dengan urutan: `config` → `db` → `state` → `error` → `security` →
 | `src/update.rs` | (M5) Cek rilis GitHub, verifikasi tanda tangan, unduh zip, backup pra-update, staging `update\` untuk updater, pembersihan |
 | `src/routes/update.rs` | (M5) `GET /api/update`, `POST /check`, `PUT/DELETE /token`, `POST /apply` (re-auth) |
 | `tests/api.rs` | 13 skenario integrasi lewat router lengkap |
+| `tests/disaster.rs` | (M6) "Optiplex rusak": backup → restore di komputer baru (`server.key` lain) → `totp_unavailable` → Recovery Key → entri utuh |
 | `tests/update.rs` | (M5) Update lawan "GitHub" palsu: alur penuh, tanda tangan asing, zip dimodifikasi, versi lama |
 
 ### `crates/zp-release` (M5) → format rilis + alat `zp-release`
@@ -154,8 +155,18 @@ Import internal memakai alias `#lib/...` (SvelteKit 3 menghapus `$lib`).
 | `release.ps1` | (M5, laptop) `-Keygen` sekali; `-Version X.Y.Z`: versi, build + test, tanda tangan, tag, push, GitHub Release |
 | `update.ps1` | (M5, Optiplex, Admin) cadangan: `-Release <folder>` atau `-Rollback` lewat `zeropass-updater.exe` |
 
+### `fuzz/` (M6) → fuzzing `cargo-fuzz` (Rust nightly, di luar workspace)
+
+| Target | Yang diuji |
+|--------|-----------|
+| `aead_open` | Blob ZP1 acak tidak pernah lolos autentikasi; roundtrip seal/open |
+| `item_decrypt` | Blob entri acak ditolak; JSON entri acak tidak membuat `decrypt_item` panic; AAD mengikat ID |
+| `user_input` | `RecoveryKey::parse` (roundtrip), `TotpSpec::parse`, `totp::verify` |
+| `release_verify` | Tanda tangan/manifest/kunci publik/versi/`request.json` dari pihak luar |
+| `updater_extract` | Zip rilis acak: tidak panic, tidak menulis di luar folder tujuan |
+| `server_config` | `config.toml`, cookie sesi, CSP dari `index.html` |
+| `server_http` | Request acak ke router lengkap (dengan akun + sesi asli): tidak panic, tidak ada 5xx |
+
 ## Direncanakan
 
-| Path | Milestone |
-|------|-----------|
-| (M6) hardening, audit dependensi, uji pemulihan bencana | M6 |
+Setelah v1.0 (lihat [ROADMAP.md](ROADMAP.md#di-luar-cakupan-v10)): ekstensi browser, berbagi, passkey.

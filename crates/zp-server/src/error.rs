@@ -26,6 +26,11 @@ pub enum ApiError {
     /// Butuh kode TOTP.
     #[error("kode 2FA diperlukan")]
     TotpRequired,
+    /// 2FA aktif tetapi rahasianya tidak bisa dibuka di komputer ini
+    /// (`server.key` berbeda, misalnya setelah restore ke komputer baru).
+    /// Jalan keluarnya: Recovery Key (mematikan 2FA).
+    #[error("2FA tidak bisa diperiksa di komputer ini; pakai Recovery Key")]
+    TotpUnavailable,
     /// Ditolak (misalnya Host/Origin tidak cocok).
     #[error("{0}")]
     Forbidden(&'static str),
@@ -56,6 +61,7 @@ impl ApiError {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized"),
             Self::LoginFailed | Self::LoginFailedRemaining(_) => (StatusCode::UNAUTHORIZED, "login_failed"),
             Self::TotpRequired => (StatusCode::UNAUTHORIZED, "totp_required"),
+            Self::TotpUnavailable => (StatusCode::CONFLICT, "totp_unavailable"),
             Self::Forbidden(_) => (StatusCode::FORBIDDEN, "forbidden"),
             Self::NotFound => (StatusCode::NOT_FOUND, "not_found"),
             Self::Conflict(_) => (StatusCode::CONFLICT, "conflict"),

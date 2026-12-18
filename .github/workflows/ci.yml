@@ -76,3 +76,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: EmbarkStudios/cargo-deny-action@v2
+
+  fuzz:
+    name: Fuzzing singkat (cargo-fuzz)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: fuzz
+      - run: cargo install cargo-fuzz --locked
+      - name: Jalankan setiap target 30 detik
+        working-directory: fuzz
+        run: |
+          for t in $(cargo fuzz list); do
+            cargo fuzz run -O "$t" -- -max_total_time=30 -rss_limit_mb=4096
+          done

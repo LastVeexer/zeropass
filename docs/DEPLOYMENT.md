@@ -140,6 +140,7 @@ powershell -ExecutionPolicy Bypass -File "C:\Program Files\ZeroPass\uninstall.ps
 | Task berhenti dengan `0x80070569` | Akun `zeropass` tidak punya hak *Log on as a batch job*. Jalankan `install.ps1` lagi. |
 | "Host tidak diizinkan" / 403 | Nama di `allowed_hosts` di `config.toml` harus sama persis dengan alamat yang dibuka. Setelah mengubah config: `Stop-ScheduledTask ZeroPass; Start-ScheduledTask ZeroPass` |
 | `server.key rusak atau dibuat di komputer lain` | File `server.key` disalin dari komputer lain. Hapus file itu (server membuat yang baru). Jika 2FA login aktif, buka vault lewat **Recovery Key** (ini mematikan 2FA), lalu aktifkan 2FA lagi. Isi vault tidak terpengaruh. |
+| Unlock: `2FA tidak bisa diperiksa di komputer ini` | Database dipulihkan di komputer lain (atau `server.key` diganti), jadi rahasia 2FA tidak bisa dibuka. Pilih **Pakai Recovery Key** di layar unlock, lalu aktifkan 2FA lagi. |
 | Login selalu gagal | Lihat Pengaturan → Log keamanan; tunggu jika terkena penguncian bertahap |
 | UI kosong: "UI ZeroPass tidak ada di build ini" | Exe dibangun tanpa `web\build`. Pakai `build.ps1`. |
 | Update: "token GitHub ditolak" / "rilis tidak ditemukan" | Token kedaluwarsa atau tidak punya izin *Contents: Read* untuk repo ini; buat token baru dan isi lagi di Pengaturan |

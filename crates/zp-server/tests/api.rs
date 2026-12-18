@@ -309,6 +309,20 @@ async fn host_and_origin_checks() {
     assert_eq!(app.send(post("https://evil.com")).await.status, StatusCode::FORBIDDEN);
     // Origin benar lolos guard (lalu 401 karena belum login).
     assert_eq!(app.send(post(&format!("https://{HOST}"))).await.status, StatusCode::UNAUTHORIZED);
+
+    // Tanpa Origin, tapi browser menandai request lintas situs.
+    let fetch_site = |site: &str| {
+        Request::builder()
+            .method("POST")
+            .uri("/api/logout")
+            .header(header::HOST, HOST)
+            .header("sec-fetch-site", site)
+            .body(Body::empty())
+            .unwrap()
+    };
+    assert_eq!(app.send(fetch_site("cross-site")).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(app.send(fetch_site("same-site")).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(app.send(fetch_site("same-origin")).await.status, StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]
