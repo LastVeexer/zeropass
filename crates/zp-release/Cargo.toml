@@ -24,7 +24,7 @@ sha2 = "0.11.3"
 thiserror = "2.0.21"
 rpassword = { version = "7.5.5", optional = true }
 zip = { version = "9.10.0", default-features = false, features = ["deflate"], optional = true }
-zp-crypto = { version = "0.1.0", path = "../zp-crypto", optional = true }
+zp-crypto = { path = "../zp-crypto", optional = true }
 
 [[bin]]
 name = "zp-release"

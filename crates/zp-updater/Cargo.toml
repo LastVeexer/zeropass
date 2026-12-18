@@ -13,7 +13,7 @@ workspace = true
 [dependencies]
 serde_json = "1.0.157"
 zip = { version = "9.10.0", default-features = false, features = ["deflate"] }
-zp-release = { version = "0.1.0", path = "../zp-release" }
+zp-release = { path = "../zp-release" }
 
 [[bin]]
 name = "zeropass-updater"

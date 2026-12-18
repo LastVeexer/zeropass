@@ -26,8 +26,8 @@ tracing = "0.1.45"
 tracing-appender = "0.2.6"
 tracing-subscriber = "0.3.24"
 zeroize = "1.9.2"
-zp-crypto = { version = "0.1.0", path = "../zp-crypto" }
-zp-release = { version = "0.1.0", path = "../zp-release" }
+zp-crypto = { path = "../zp-crypto" }
+zp-release = { path = "../zp-release" }
 
 # Sama dengan lint workspace, kecuali `unsafe_code` = deny (bukan forbid) supaya
 # satu modul kecil `dpapi.rs` (panggilan Windows DPAPI) bisa diizinkan secara lokal.

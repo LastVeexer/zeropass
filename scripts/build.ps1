@@ -16,7 +16,9 @@
 [CmdletBinding()]
 param(
     # Lewati test (lebih cepat; jangan dipakai untuk paket yang akan dipasang).
-    [switch]$SkipTests
+    [switch]$SkipTests,
+    # Dipanggil oleh release.ps1 (versi di Cargo.toml sengaja diubah; tanpa peringatan).
+    [switch]$FromRelease
 )
 
 $ErrorActionPreference = 'Stop'
@@ -57,7 +59,7 @@ if ($missing.Count -gt 0) {
 }
 Write-Host "Prasyarat OK (wasm-bindgen $wbNeed)" -ForegroundColor Green
 
-if ((git status --porcelain) -and -not $SkipTests) {
+if ((git status --porcelain) -and -not $SkipTests -and -not $FromRelease) {
     Write-Host 'Peringatan: ada perubahan yang belum di-commit.' -ForegroundColor Yellow
 }
 

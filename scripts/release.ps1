@@ -99,7 +99,7 @@ if ($old -ne $Version) {
 }
 
 Step 'Build + semua test (build.ps1)'
-& powershell -ExecutionPolicy Bypass -File (Join-Path $ScriptDir 'build.ps1')
+& powershell -ExecutionPolicy Bypass -File (Join-Path $ScriptDir 'build.ps1') -FromRelease
 if ($LASTEXITCODE -ne 0) {
     cmd /c "git checkout -- Cargo.toml Cargo.lock >nul 2>&1"
     Fail 'build.ps1 gagal; versi dikembalikan.'
