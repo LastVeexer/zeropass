@@ -189,8 +189,9 @@ New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
 # Hanya Administrators, SYSTEM, dan akun zeropass yang boleh membaca folder data.
 # 1) Administrators jadi pemilik semua isi folder (memperbaiki file yang ACL-nya
 #    rusak/kosong dari instalasi sebelumnya; butuh hak restore, dimiliki admin).
-& icacls $DataDir /setowner '*S-1-5-32-544' /T /C /Q | Out-Null
-if ($LASTEXITCODE -ne 0) { Fail "icacls /setowner gagal ($LASTEXITCODE)" }
+#    Lewat cmd agar pesan per-file (mis. "Access is denied" pada file yang ACL-nya
+#    kosong) tidak tampil; langkah 3 tetap memperbaiki file tersebut.
+cmd /c "icacls `"$DataDir`" /setowner *S-1-5-32-544 /T /C /Q >nul 2>&1"
 # 2) ACL folder induk saja (tanpa /T): izin turunan (OI)(CI) berlaku untuk isinya.
 & icacls $DataDir /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' "*${sid}:(OI)(CI)M" /Q | Out-Null
 if ($LASTEXITCODE -ne 0) { Fail "icacls gagal ($LASTEXITCODE)" }

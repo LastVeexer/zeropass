@@ -29,6 +29,11 @@ function check() {
 export function startAutoLock() {
 	stopAutoLock();
 	lastActivity = Date.now();
+	// Penting: status "tersembunyi" lama harus dibuang. Listener visibilitychange
+	// dilepas saat vault terkunci, jadi kalau tab sempat tersembunyi sebelum
+	// terkunci, hiddenSince bisa tertinggal dan langsung mengunci ulang vault
+	// setelah unlock (bug: tidak bisa masuk lagi setelah auto-lock).
+	hiddenSince = document.hidden ? Date.now() : null;
 	for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) {
 		window.addEventListener(ev, activity, { passive: true });
 	}
@@ -44,4 +49,5 @@ export function stopAutoLock() {
 	document.removeEventListener('visibilitychange', visibility);
 	if (interval) clearInterval(interval);
 	interval = null;
+	hiddenSince = null;
 }
